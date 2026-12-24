@@ -111,12 +111,14 @@ S.barrasMes=function(el,netos,hoy,dias){const w=el.clientWidth;if(!w)return;cons
  el.innerHTML=caja(w,H+22,s,t,'Neto por día del mes')};
 
 /* curva de capital. serie = [{k:'2026-12-22', c, dep, wit}]; hx = índice señalado o null; usd = función de formato. Deja el._x(px) → índice */
-S.curvaCapital=function(el,q,hx,usd){const w=el.clientWidth;if(!w||!q||q.length<2)return;usd=usd||S.fmt.usd;const d=isD(),H=d?92:128,l=16,r=16,top=10,cs=q.map(p=>p.c),mx=Math.max(...cs),mn=Math.min(...cs),X=i=>l+i/(q.length-1)*(w-l-r),Y=v=>mx===mn?H/2:top+(mx-v)/(mx-mn)*(H-top-8);
+S.curvaCapital=function(el,q,hx,usd){const w=el.clientWidth;if(!w||!q||q.length<2)return;usd=usd||S.fmt.usd;const d=isD(),H=d?92:128,l=16,r=16,cs=q.map(p=>p.c),mx=Math.max(...cs),mn=Math.min(...cs),X=i=>l+i/(q.length-1)*(w-l-r),xk=Math.min(62/(w-l-r)*(q.length-1),q.length-1),xj=Math.min(Math.floor(xk),q.length-2),ini=[...cs.slice(0,xj+1),cs[xj]+(cs[xj+1]-cs[xj])*(xk-xj)],m1=Math.max(...ini),m0=Math.min(...ini);
+ /* el importe del primer día va pegado a su punto y sin tocar la línea: debajo si la línea sube desde él, encima si baja. Arriba o abajo se le hace sitio */
+ const deb=mx>mn&&m1-cs[0]>cs[0]-m0,k0=mx===mn?0:1/(mx-mn),top=!deb&&(mx-m1)*k0*(H-18)<10?20:10,bot=deb&&(m0-mn)*k0*(H-18)<16?24:8,Y=v=>mx===mn?H/2:top+(mx-v)*k0*(H-top-bot),yi=deb?Y(m0)+15:Y(m1)-13;
  const path=q.map((p,i)=>(i?'L':'M')+R1(X(i))+' '+R1(Y(p.c))).join('');let s='',t='',ult=-1e9;const mov=p=>p.dep&&p.wit?'Movim.':p.dep?'Depósito':p.wit?'Retiro':'',de=p=>{const f=S.fmt.fecha(p.k,{dia:0}),n=mov(p);return n?f+', '+n.toLowerCase():f},f0=de(q[0]),f1=de(q[q.length-1]),e0=mov(q[0])?64:0,e1=mov(q[q.length-1])?64:0;
  q.forEach((p,i)=>{if(!p.dep&&!p.wit)return;const x=X(i);s+=`<path d="M${R1(x)} ${R1(Y(p.c)+7)}V${H}" stroke="var(--ctl)"/><circle cx="${R1(x)}" cy="${R1(Y(p.c))}" r="4" fill="var(--bg)" stroke="var(--soft)" stroke-width="1.600"/>`;
   const m=p.dep?80:62;if(x-ult>66&&x>l+m+e0&&x<w-r-m-e1){t+=tx(x,H+13,mov(p),{a:'middle',w:80,c:'soft'});ult=x}});
  const i=hx==null?q.length-1:hx;s+=hx!=null?`<path d="M${R1(X(i))} 0V${H}" stroke="var(--ink)"/><circle cx="${R1(X(i))}" cy="${R1(Y(q[i].c))}" r="4.500" fill="var(--ink)" stroke="var(--bg)" stroke-width="2"/>`:`<circle cx="${R1(X(i))}" cy="${R1(Y(q[i].c))}" r="5" fill="var(--mark)" stroke="var(--bg)" stroke-width="2"/>`;
- const xk=Math.min(62/(w-l-r)*(q.length-1),q.length-1),xj=Math.min(Math.floor(xk),q.length-2),ini=[...cs.slice(0,xj+1),cs[xj]+(cs[xj+1]-cs[xj])*(xk-xj)],yi=Y(Math.max(...ini))-13;t+=tx(l,yi<7?Math.min(Y(Math.min(...ini))+15,H-9):yi,usd(q[0].c),{c:'soft'})+tx(l,H+13,f0)+tx(w-r,H+13,f1,{a:'end'});
+ t+=tx(l+(deb&&mov(q[0])?7:0),yi,usd(q[0].c),{c:'soft'})+tx(l,H+13,f0)+tx(w-r,H+13,f1,{a:'end'});
  el.innerHTML=caja(w,H+22,`<path d="M${l} ${H+.5}H${w-r}" stroke="var(--line2)"/><path d="${path}L${R1(X(q.length-1))} ${H}L${l} ${H}Z" fill="var(--band)"/><path d="${path}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`+s,t,'Capital en 30 días');
  el._x=x=>Math.max(0,Math.min(q.length-1,Math.round((x-l)/(w-l-r)*(q.length-1))))};
 

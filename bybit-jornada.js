@@ -196,7 +196,7 @@ function lectura(f, o) {
 const inicial = (lec, saldo) => lec.cad.primera === null ? { v: Number(saldo), de: 'saldo' } : { v: Number(lec.cad.ini), de: 'fila', sem: semana(lec.cad.primera), ts: lec.cad.primera, n: new Set(lec.log.filter(x => x.currency === 'USDT' && +x.transactionTime === lec.cad.primera).map((raiz.BybitMotor || require('./bybit-motor.js')).claveFila)).size };
 /* Semana desde la que hay que leer la próxima vez */
 function arranque(lec, { ahora, desde, prim }) { let m = semana(ahora) - 1; for (const p of [...lec.ops.filter(p => p.estado === 'abierta'), ...lec.provis, ...lec.retenidas]) m = Math.min(m, p.apertura ? semana(p.apertura) : prim);
-  if (lec.esperaHueco) m = Math.min(m, semana(lec.cad.corte)); return Math.max(semana(desde), m, semana(ahora) - 103); }
+  if (lec.cad.corte !== null) m = Math.min(m, semana(lec.cad.corte)); return Math.max(semana(desde), m, semana(ahora) - 103); }
 /* Lo cobrado o pagado en posiciones que siguen abiertas, y lo que cambió después de leer el saldo (6.2) */
 const enAbiertas = lec => lec.ops.reduce((s, p) => s + (p.estado === 'abierta' ? +p.netoBilletera : 0), 0);
 function despuesDe(lec, at) { const { D, T, unicos, claveFila } = raiz.BybitMotor || require('./bybit-motor.js'); let s = 0n; for (const x of unicos(lec.log, claveFila)) if (x.currency === 'USDT' && Number(x.transactionTime) > at) s += D(x.change); return Number(T(s, 12)); }

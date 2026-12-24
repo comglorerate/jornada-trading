@@ -110,12 +110,14 @@ const fijo = E => { const { ultima, saldo, caduca, abiertas: a, cuadre: c, ...R 
 const remata = (o, R, inf, prim, sobran) => tx(o, R, async lee => { const [E0, cap] = await Promise.all([lee('bybit/estado'), lee('config/capital')]), E = sigue(mira(E0, inf), prim, o); if (E.cuadre && E.cuadre.at > inf.ahora) { if (!E.importando) return; const { importando, ...q } = E; return { pon: { 'bybit/estado': q } }; }   // otro equipo ya leyó algo más nuevo: el saldo y las abiertas son los suyos
   const libros = {}; for (const q of inf.saldoDe.ret.l || []) libros[q.f] ??= await lee('bybit/' + q.f); const ret = J().retDe({ l: inf.saldoDe.ret.l || [] }, id => Object.values(libros).some(B => B && B.ops && B.ops[id])), motor = J().arranque(inf.lec, { ahora: inf.ahora, desde: inf.desde, prim }), n = { ...E, motor, conectado: true, ultima: inf.ultima || inf.ahora, saldo: { usdt: inf.saldo, at: inf.ahora }, abiertas: abiertas(inf), caduca: o.con && o.con.caduca || 0 }, pon = {}; delete n.importando;
   n.cuadre = { real: inf.saldoDe.real, abiertas: inf.saldoDe.abiertas, ret, sobran, at: inf.ahora };
-  if (!E.ini.fijo) { if (inf.ini.v !== E.ini.v || inf.ini.de !== E.ini.de) { if (cap && cap.initialCapital === E.ini.v) pon['config/capital'] = { ...cap, initialCapital: inf.ini.v }; n.ini = inf.ini; } if (n.ini.de === 'fila' && motor > n.ini.sem) n.ini = { ...n.ini, fijo: true }; }
+  if (!E.ini.fijo) { if (inf.ini.v !== E.ini.v || inf.ini.de !== E.ini.de) { if (cap && cap.initialCapital === E.ini.v) pon['config/capital'] = { ...cap, initialCapital: inf.ini.v }; n.ini = inf.ini; } if (E.importando) n.motor = J().semana(E.desde);   // el primer guardado no da por bueno el principio con una sola lectura: la siguiente lo vuelve a mirar entero
+    else if (n.ini.de === 'fila' && motor > n.ini.sem) n.ini = { ...n.ini, fijo: true }; }
   if (fijo(n) !== fijo(E) || E.importando || !(n.ultima - (E.ultima || 0) < CALMA)) pon['bybit/estado'] = n; return { pon }; });
-const corta = (I, inf) => !!I && !I.fijo && I.de === 'fila' && (inf.ini.de !== 'fila' || inf.ini.ts > I.ts || inf.ini.ts === I.ts && inf.ini.n < I.n);
+/* También con el capital inicial ya fijo: sin el principio, una operación se guardaría sin su apertura. A las 100 semanas ya no se mira, porque esa semana deja de leerse */
+const corta = (I, inf) => !!I && I.de === 'fila' && I.ts > 0 && I.sem > J().semana(inf.ahora) - 100 && (inf.ini.de !== 'fila' || inf.ini.ts > I.ts || inf.ini.ts === I.ts && inf.ini.n < I.n);
 async function escribe(o0, R, inf, propias = new Set()) { const Jo = J(), base = await tx(o0, R, async lee => ({ da: { E: mira(await lee('bybit/estado'), inf), espera: Object.values((await lee('bybit/movimientos') || {}).ops || {}).some(L => L.st === 'espera') } })), prim = base.E.motor, o = { ...o0, marca: base.E.marca || null }, h = {}, m = {}, z = o.zona || zona(), G = o.grupo || GRUPO, pone = (q, f, x) => (q[f] ||= []).push(x), I = base.E.ini || {};
   // a esta lectura le falta el principio, que ya se había leído: no se escribe nada, y la próxima vez se pide otra vez esa semana
-  if (corta(I, inf)) { guarda.revisar = [I.sem, ...guarda.revisar.filter(k => k !== I.sem)]; return; }
+  if (corta(I, inf)) { guarda.revisar = [I.sem, ...guarda.revisar.filter(k => k !== I.sem)]; R.corta = true; return; }
   for (const x of inf.hechos) if (Jo.semana(x.cierra) >= prim) pone(h, Jo.claveDia(x.cierra, z), x); for (const x of inf.lec.movs) if (Jo.semana(x.ts) >= prim) pone(m, x.fecha, x);
   const fechas = [...new Set([...Object.keys(h), ...Object.keys(m), ...propias])].sort(), sobran = new Set(); for (let i = 0; i < fechas.length; i += G) { const d = await grupo(o, R, inf, prim, fechas.slice(i, i + G), h, m, propias); R.nuevas += d.nuevas; d.sobran.forEach(x => sobran.add(x)); if (o.avance) o.avance(Math.min(i + G, fechas.length), fechas.length); }
   if (!fechas.length && base.espera) await grupo(o, R, inf, prim, [], h, m, propias);   // sin nada nuevo, aún hay un movimiento por decidir: pudo borrar el suyo
@@ -163,7 +165,7 @@ const soltar = o => entera(R => tx(o, R, async lee => { const E = await lee('byb
 /* Lee Bybit y compara. → {informe} · {error, codigo, ruta, vpn, informe?} con lo último que hubiera en el teléfono */
 let curso = null;
 function leer(uid, o = {}) { if (curso && curso.uid === uid) return curso.p; const p = _leer(uid, o).finally(() => { if (curso && curso.p === p) curso = null; }); curso = { uid, p }; return p; }
-async function _leer(uid, o) { const revisar = [...new Set([...(o.revisar || []), ...(guarda.uid === uid ? guarda.revisar : [])])].slice(0, 8);   // la parte nativa no admite más
+async function _leer(uid, o) { const d0 = o.jornada ? o.jornada() : {}, revisar = [...new Set([...(o.revisar || []), ...(d0.ini && !d0.ini.fijo ? [J().semana(d0.desde || DESDE)] : []), ...(guarda.uid === uid ? guarda.revisar : [])])].slice(0, 8);   // mientras el capital inicial no sea fijo, la primera semana se pide otra vez: la copia del teléfono pudo quedar cortada. La parte nativa no admite más de 8
   const r = await pide('sincronizar', { uid, primera: J().semana(DESDE), ...(revisar.length ? { revisar } : {}), ...(o.forzar ? { forzar: true } : {}) }, LARGA), datos = o.jornada ? o.jornada() : {};
   if (!r.error) { const i = await arma(uid, r, datos); if (!i.error && !o.otra && corta(datos.ini, i)) { const q = await _leer(uid, { ...o, otra: true, forzar: true, revisar: [datos.ini.sem, ...(o.revisar || [])] }); if (q.informe && !q.error) return q; } return i.error ? i : { informe: i }; }
   const i = r.antes && Array.isArray(r.antes.semanas) ? await arma(uid, { ...r.antes, paginas: null }, datos) : null; return { ...r, antes: undefined, ...(i && !i.error ? { informe: i } : {}) }; }
@@ -175,6 +177,19 @@ async function alSalir(uid) { if (!hay()) return true; const antes = puso(uid), 
   const r = await desconectar(uid, 'sesion'); if (r.cancelado) return false; if (r.error === 'SIN_RESPUESTA') return 'calla'; if (r.conectado !== false) return 'error'; apunta(uid, false); olvidar(); return 'borrada'; }
 /* lo que una lectura necesita saber del registro: desde cuándo, y los stops que vio otro teléfono */
 const deNube = E => E ? { desde: E.desde, ini: E.ini, vistas: Object.fromEntries((E.abiertas || []).map(x => [x.simbolo + '|' + x.lado, { ...(x.sl > 0 ? { sl: x.sl } : {}), tps: x.tps || [], visto: x.visto || 0 }])) } : {};
-const P = { V, marca, conMod, deNube, probarNube, guardar, _empieza: empieza, poner, decide, quitar, soltar, leerNube, abiertas, DESDE, hay, estado, conectar, desconectar, leer, alCambiar, alSalir, puso, olvidar, zona, vistas, _pide: pide };
+/* Los ajustes de Android de esta app: solo donde la parte nativa sabe si la frena */
+const ajustes = uid => pide('ajustes', { uid });
+/* Qué decir de la clave en Hoy y en Día, también en la web (cap. 41): {b, t, mal} o null. con: lo que dice la parte nativa; E: el registro de la nube, para donde no está la clave.
+   La fecha se cuenta en días del calendario. Sin fecha clara, 90 días desde que se conectó, «más o menos»; si después de ellos leyó bien, la renovó y no se dice nada */
+const vence = c => c && c.caduca > 0 ? c.caduca : c && c.caduca === -1 && c.conectada > 0 && !(c.ultima > c.conectada + 90 * 864e5) ? c.conectada + 90 * 864e5 : 0;
+const diaDe = ms => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5; }, quedan = (f, ahora = Date.now()) => Math.max(0, diaDe(f) - diaDe(ahora));
+function avisoClave(con, E, ahora = Date.now()) { const mia = !!con && !con.otraCuenta && (con.conectado || !!con.error), e = mia ? con.error : '', ya = mia ? '' : ' Si ya lo hiciste, abre la app en el teléfono.';
+  if (/^PUEDE_/.test(e)) return { b: 'Bybit está desconectado.', t: 'Borré la clave de este teléfono. Mira por qué.', mal: true };
+  if (e === 'CLAVE_INVALIDA') return { b: 'Bybit ya no acepta tu clave.', t: 'No entra nada nuevo hasta que conectes otra.', mal: true };
+  if (e === 'SECRETO_MALO') return { b: 'El teléfono perdió la clave de Bybit.', t: 'Hay que conectar una nueva.', mal: true };
+  if (mia && !con.conectado || !mia && (!E || E.quitando || E.conectado === false)) return null;
+  const f = mia ? vence(con) : E.caduca > 0 ? E.caduca : 0, aprox = mia && !(con.caduca > 0); if (e === 'CLAVE_CADUCADA' || f > 0 && f <= ahora) return { b: aprox && e !== 'CLAVE_CADUCADA' ? 'Tu clave de Bybit puede haber caducado.' : 'Tu clave de Bybit caducó.', t: 'Renuévala y se lee todo lo que falta.' + ya, mal: true };
+  const d = f ? quedan(f, ahora) : 99; return d > 7 ? null : { b: `Tu clave de Bybit caduca ${d < 1 ? 'hoy' : d === 1 ? 'mañana' : `en ${d} días`}${aprox ? ', más o menos' : ''}.`, t: 'Renuévala y todo sigue igual.' + ya }; }
+const P = { V, marca, conMod, deNube, probarNube, guardar, _empieza: empieza, poner, decide, quitar, soltar, leerNube, abiertas, DESDE, hay, estado, conectar, desconectar, leer, alCambiar, alSalir, puso, olvidar, zona, vistas, ajustes, avisoClave, vence, quedan, _pide: pide };
 raiz.BybitSync=P;if(typeof module!=='undefined'&&module.exports)module.exports=P;
 })(typeof window!=='undefined'?window:globalThis);

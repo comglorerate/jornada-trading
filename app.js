@@ -2441,7 +2441,7 @@ document.addEventListener('click', (e) => {
     const hoy = hoyKey();
     // Venir de otra página con #registrar anota siempre en el día de hoy
     const destino = location.hash;
-    if (destino === '#registrar' || destino === '#mes') history.replaceState(history.state, '', location.pathname + location.search);
+    if (destino === '#registrar' || destino === '#mes' || destino === '#bybit') history.replaceState(history.state, '', location.pathname + location.search);
     let k = hoy;
     try { if (destino !== '#registrar') k = localStorage.getItem(DATE_STORAGE_KEY) || hoy; else localStorage.setItem(DATE_STORAGE_KEY, hoy); } catch (e) { /* ignore */ }
     datePicker.value = k;
@@ -2467,7 +2467,7 @@ document.addEventListener('click', (e) => {
         actual: 'jornada', activa: 'operar', registrar: () => abrirRegistro(), alCambiar: switchJornadaTab,
         secciones: Object.keys(TITULOS).map(n => ({ id: n, nombre: TITULOS[n], attrs: `id="jt-tab-${n}"`, controla: 'tab-' + n }))
     });
-    switchJornadaTab(destino === '#mes' ? 'mes' : 'operar');
+    switchJornadaTab(destino === '#mes' ? 'mes' : destino === '#bybit' ? 'capital' : 'operar');
     refreshDisplayModeUI();
     pintarFecha();
     loadCapitalConfig();
@@ -2480,4 +2480,5 @@ document.addEventListener('click', (e) => {
 
     watchAuthChanges();
     if (destino === '#registrar') abrirRegistro({ volver: true });
+    if (destino === '#bybit') window.__abreBybit = true;   // la abre bybit.js cuando sepa cómo está la clave
 })();
