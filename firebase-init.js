@@ -8,7 +8,8 @@ import {
   getDoc,
   setDoc,
   updateDoc,
-  onSnapshot
+  onSnapshot,
+  runTransaction
 } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, setPersistence, browserLocalPersistence  } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
 
@@ -51,6 +52,7 @@ window.firebaseFirestoreGetDoc = (ref) => getDoc(ref);
 window.firebaseFirestoreSetDoc = (ref, data, options) => setDoc(ref, data, options);
 window.firebaseFirestoreUpdateDoc = (ref, data) => updateDoc(ref, data);
 window.firebaseFirestoreOnSnapshot = (ref, cb, errCb) => onSnapshot(ref, cb, errCb);
+window.firebaseFirestoreRunTransaction = (db, fn) => runTransaction(db, fn);
 
 // Marcamos cuándo recibimos el PRIMER estado real de auth (vs eventos posteriores)
 let __firstAuthResolved = false;
@@ -136,6 +138,7 @@ window.signOutUser = async function() {
     console.log('Usuario desconectado');
   } catch (err) {
     console.error('Error signOut:', err);
+    throw err;
   }
 };
 
