@@ -1,689 +1,255 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="jt">
 <head>
-    <script>
-        // Pre-render theme initializer: evita el parpadeo inicial (flash)
-        (function(){
-            try {
-                var saved = null;
-                try { saved = localStorage.getItem('theme'); } catch(e) { saved = null; }
-                var html = document.documentElement;
-                // Por defecto la app usa tema oscuro cuando no hay preferencia guardada
-                if (saved === 'dark' || saved === null) {
-                    html.classList.add('dark');
-                } else {
-                    html.classList.remove('dark');
-                }
-            } catch (e) { /* no bloquear la carga por errores de storage */ }
-        })();
-    </script>
-    <script>
-        // En la app (Trading Suite) la autenticación se gestiona a nivel de app:
-        // ocultamos los controles de login propios de Jornada. En la web no aplica.
-        try { if (window.AndroidAuth) document.documentElement.classList.add('in-app'); } catch (e) {}
-    </script>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Jornada de Trading</title>
-
-    <!-- PWA -->
-    <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
-    <meta name="theme-color" content="#f2f2f6" media="(prefers-color-scheme: light)">
-    <meta name="description" content="Lleva tu journal de trading: take profits, stop losses, capital y resúmenes.">
-
-    <!-- iOS -->
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Jornada">
-    <link rel="apple-touch-icon" href="icon.svg">
-
-    <!-- Favicon -->
-    <link rel="icon" type="image/svg+xml" href="icon.svg">
-    <!-- Tailwind CSS (con soporte Dark Mode) -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'class', // Activar modo oscuro manual
-            theme: {
-                extend: {
-                    colors: {
-                        // Acento "Bento OLED": azul→cian eléctrico (#4facfe → #00f2fe)
-                        blue: {
-                            50:  '#eef7ff', 100: '#d9edff', 200: '#bce0ff',
-                            300: '#8ecfff', 400: '#4facfe', 500: '#38a0f5',
-                            600: '#2f8fe8', 700: '#1d74c9', 800: '#1c5f9f',
-                            900: '#1b4f7f', 950: '#122f4d'
-                        },
-                        // Verde ganancia #30d158 / rojo pérdida #ff453a (iOS)
-                        green: {
-                            50:  '#eafbee', 100: '#d3f7dd', 200: '#a8efbc',
-                            300: '#6fe393', 400: '#30d158', 500: '#2bbf50',
-                            600: '#1f9d44', 700: '#1b7d36', 800: '#17632d',
-                            900: '#124f25', 950: '#07240f'
-                        },
-                        red: {
-                            50:  '#fef2f1', 100: '#fee2e0', 200: '#ffc9c5',
-                            300: '#ff9d96', 400: '#ff453a', 500: '#e93d33',
-                            600: '#d92e26', 700: '#b0251f', 800: '#921f1b',
-                            900: '#781c19', 950: '#420b09'
-                        },
-                        teal: {
-                            300: '#7ff7ff', 400: '#00f2fe', 500: '#00d5df', 600: '#00b7c2'
-                        },
-                        // Superficies OLED: #000 · #0e0e14 · #13131a · líneas #1d1d26/#262633
-                        slate: {
-                            50:  '#f5f5f9', 100: '#ececf2', 200: '#e3e3ea',
-                            300: '#c9c9d2', 400: '#8e8e93', 500: '#77777e',
-                            600: '#3a3a48', 700: '#1d1d26', 800: '#13131a',
-                            900: '#0e0e14', 950: '#000000'
-                        }
-                    }
-                }
-            }
-        }
-    </script>
-    <style>
-        /* Mantener el bloqueador visible hasta confirmar sesión */
-        #auth-blocker {
-            display: none;
-        }
-        body.auth-pending #auth-blocker {
-            display: flex;
-        }
-    </style>
-    <!-- Iconos Phosphor -->
-    <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
-    <link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
-
-    <link rel="stylesheet" href="styles.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#141617">
+<script>(function(h){var t=null;try{t=localStorage.getItem('theme')}catch(e){}
+var l=t==='light';h.classList.toggle('light',l);h.classList.toggle('dark',!l);
+if(window.AndroidAuth)h.classList.add('in-app');
+var m=document.querySelector('meta[name=theme-color]');if(m)m.content=l?'#f5f6f6':'#141617';
+try{window.AndroidUi&&AndroidUi.setTheme(l?'light':'dark')}catch(e){}})(document.documentElement)</script>
+<title>Jornada de Trading</title>
+<meta name="description" content="Diario de trading: take profits, stop losses, capital y resúmenes por mes.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Jornada">
+<link rel="preload" href="suite/fonts/Barlow-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="suite/fonts/Barlow-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="suite/fonts/Barlow-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="suite/tokens.css">
+<link rel="stylesheet" href="suite/suite.css">
+<link rel="stylesheet" href="styles.css">
 </head>
-<body class="theme-transition overflow-x-hidden auth-pending">
+<body class="auth-pending" data-tab="operar">
 
-    <!-- Modal de registro / login -->
-    <div id="auth-modal-overlay" class="jt-overlay hidden">
-        <div class="jt-modal-card auth-modal-card">
-            <button id="auth-modal-close" class="jt-modal-close" aria-label="Cerrar">
-                <i class="ph ph-x"></i>
-            </button>
+<header class="top">
+  <div class="top-row">
+    <div class="top-l">
+      <h1 class="wm only-d">Jornada</h1>
+      <div class="nav-d" id="nav-dia">
+        <button type="button" class="ib" data-dia="-1" aria-label="Día anterior"><i data-ic="l"></i></button>
+        <label class="lbl" id="date-picker-wrapper"><span id="fecha-texto"></span><input type="date" id="datePicker" aria-label="Elegir fecha"></label>
+        <button type="button" class="ib" id="dia-siguiente" data-dia="1" aria-label="Día siguiente"><i data-ic="r"></i></button>
+        <button type="button" class="lnk hidden" id="ir-hoy" onclick="ponerFecha(hoyKey())">Hoy</button>
+      </div>
+      <div class="nav-d" id="nav-mes">
+        <button type="button" class="ib" data-mes="-1" aria-label="Mes anterior"><i data-ic="l"></i></button>
+        <span class="top-t" data-mes-texto></span>
+        <button type="button" class="ib" data-mes="1" aria-label="Mes siguiente"><i data-ic="r"></i></button>
+      </div>
+      <span class="top-t" id="top-titulo"></span><span class="top-t pend only-m">Jornada</span>
+    </div>
+    <span class="sync hidden" id="auth-status" role="status"><i id="auth-sync"></i><span id="auth-sync-text"></span><span id="auth-sync-corto" aria-hidden="true"></span></span>
+    <time class="clock en-app" data-clock></time>
+    <span class="soft only-d correo hidden" id="auth-text" data-con-sesion></span><span class="vh" id="auth-uid" aria-hidden="true"></span>
+    <div class="seg only-d flex" role="group" aria-label="Mostrar importes en">
+      <button type="button" data-display-mode="dollars" aria-pressed="true" onclick="setDisplayMode('dollars')" aria-label="Dólares">$</button>
+      <button type="button" data-display-mode="percent" aria-pressed="false" onclick="setDisplayMode('percent')" aria-label="Porcentaje">%</button>
+    </div>
+    <button type="button" class="ib only-d grid en-web" id="theme-toggle-desktop" data-tema></button>
+    <button type="button" class="ib only-d grid en-web hidden" id="btn-instalar-d" onclick="triggerInstall()" aria-label="Instalar app"><i data-ic="inst"></i></button>
+    <button type="button" class="lnk only-d flex en-web hidden" id="btn-signout" data-con-sesion onclick="cerrarSesion()"><i data-ic="out"></i>Salir</button>
+    <button type="button" class="btn sm only-d flex en-web hidden" id="auth-cta-login" data-sin-sesion onclick="openAuthModal('login')">Entrar</button>
+    <button type="button" class="btn sm pri only-d flex en-web hidden" id="auth-cta-register" data-sin-sesion onclick="openAuthModal('register')">Crear cuenta</button>
+    <button type="button" class="ib only-m en-web" id="cuenta-boton" onclick="toggleMobileMenu()" aria-label="Cuenta y ajustes"></button>
+  </div>
+  <div class="scale" data-scale></div>
+</header>
 
-            <div class="auth-head">
-                <div class="auth-ico-wrap">
-                    <i id="auth-modal-icon" class="ph ph-user-plus text-lg"></i>
-                </div>
-                <h2 id="auth-modal-title">Crear cuenta</h2>
-                <p id="auth-modal-subtitle">Registra tu cuenta para sincronizar tu jornada de trading.</p>
-            </div>
+<main>
+  <div class="gate" id="auth-blocker" role="status">
+    <b>Comprobando tu sesión</b><span>Traemos tus operaciones de la nube.</span><span class="run"></span>
+    <button type="button" class="btn" onclick="soltarPuerta()">Seguir sin conexión</button>
+  </div>
+  <div id="avisos"></div>
 
-            <form id="auth-form" novalidate class="auth-form-body">
-                <div>
-                    <label for="auth-email" class="jt-field-label">Correo electrónico</label>
-                    <div class="relative">
-                        <i class="ph ph-envelope-simple auth-input-ico"></i>
-                        <input
-                            id="auth-email"
-                            type="email"
-                            autocomplete="email"
-                            required
-                            class="custom-input auth-input-with-ico"
-                            placeholder="tucorreo@ejemplo.com"
-                        />
-                    </div>
-                </div>
+  <div class="dash j">
+    <section id="tab-mes" class="hidden" data-s="mes" role="tabpanel" aria-label="Mes">
+      <div class="sec only-d flex mes-nav"><div class="nav-d">
+        <button type="button" class="ib" data-mes="-1" aria-label="Mes anterior"><i data-ic="l"></i></button>
+        <span class="top-t" data-mes-texto></span>
+        <button type="button" class="ib" data-mes="1" aria-label="Mes siguiente"><i data-ic="r"></i></button>
+      </div></div>
+      <div class="hero mes-h">
+        <div><div class="lab">Neto del mes</div><div class="num md" id="mes-neto"></div></div>
+        <div class="lab r"><span class="mes-v" id="mes-verdes"></span><br>días en verde</div>
+      </div>
+      <div id="monthly-summaries"></div>
+    </section>
 
-                <div>
-                    <label for="auth-password" class="jt-field-label">Contraseña</label>
-                    <div class="relative">
-                        <i class="ph ph-lock auth-input-ico"></i>
-                        <input
-                            id="auth-password"
-                            type="password"
-                            autocomplete="current-password"
-                            required
-                            minlength="6"
-                            class="custom-input auth-input-with-ico auth-input-with-eye"
-                            placeholder="Mínimo 6 caracteres"
-                        />
-                        <button type="button" id="auth-toggle-password" aria-label="Mostrar contraseña" tabindex="-1">
-                            <i class="ph ph-eye"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <div id="auth-error" class="hidden auth-error"></div>
-
-                <div id="auth-forgot-row" class="auth-forgot-row">
-                    <button type="button" id="auth-forgot-btn" class="jt-link">¿Olvidaste tu contraseña?</button>
-                </div>
-
-                <button type="submit" id="auth-modal-submit" class="btn-grad">
-                    <span id="auth-modal-submit-spinner" class="hidden btn-spinner"></span>
-                    <span id="auth-modal-submit-text">Registrarme</span>
-                </button>
-            </form>
-
-            <div class="auth-divider">
-                <span></span><em>o</em><span></span>
-            </div>
-
-            <button id="auth-google-btn" class="btn-ghost-pill" type="button">
-                <i class="ph ph-google-logo"></i>
-                <span>Continuar con Google</span>
-            </button>
-
-            <p class="auth-switch-row">
-                <span id="auth-modal-switch-text">¿Ya tienes cuenta?</span>
-                <button id="auth-modal-switch" type="button" class="jt-link jt-link-strong">
-                    Inicia sesión aquí
-                </button>
-            </p>
+    <section id="tab-operar" data-s="dia" role="tabpanel" aria-label="Día">
+      <div class="hero dia-h">
+        <div><div class="lab">Neto del día</div><div class="num" id="main-profit-display"></div></div>
+        <div>
+          <div class="bal" id="dia-balanza" role="img"></div>
+          <dl class="rd"><div><dt>Ganado</dt><dd id="footer-tp"></dd></div><div><dt>Perdido</dt><dd id="footer-sl"></dd></div><div><dt>Capital</dt><dd data-capital></dd></div></dl>
         </div>
-    </div>
-
-
-    <div id="auth-blocker" class="hidden" role="status" aria-live="polite">
-        <div class="blocker-spinner"></div>
-        <div class="blocker-text">Validando sesión...</div>
-    </div>
-
-
-    <div class="shell">
-        <main class="main">
-
-            <!-- BARRA SUPERIOR (auth + tema + menú) -->
-            <header class="topbar">
-                <div class="user-zone">
-                    <!-- Pill de estado: visible solo cuando hay sesión iniciada -->
-                    <div id="auth-status" class="user-chip hidden items-center gap-2">
-                        <span class="avatar" aria-hidden="true"><i class="ph ph-user"></i></span>
-                        <span id="auth-sync" class="inline-block w-2 h-2 rounded-full bg-gray-400 flex-shrink-0" title="Estado de sincronización"></span>
-                        <span id="auth-text" class="truncate"></span>
-                        <span id="auth-uid" class="hidden"></span>
-                    </div>
-
-                    <!-- CTAs cuando NO hay sesión (desktop) -->
-                    <div id="header-auth-cta" class="desktop-only cta-zone">
-                        <button id="auth-cta-register" class="auth-cta auth-cta-secondary" onclick="openAuthModal('register')">Crear cuenta</button>
-                        <button id="auth-cta-login" class="auth-cta auth-cta-primary" onclick="openAuthModal('login')">Iniciar sesión</button>
-                    </div>
-                </div>
-
-                <div class="top-actions">
-                    <!-- Cerrar sesión (desktop) -->
-                    <div id="auth-controls" class="desktop-only cta-zone">
-                        <button id="btn-signout" onclick="signOutUser()" class="btn-out hidden">
-                            <i class="ph ph-sign-out"></i>
-                            <span>Cerrar sesión</span>
-                        </button>
-                    </div>
-
-                    <!-- Theme toggle (desktop): pill con knob degradado -->
-                    <button id="theme-toggle-desktop" onclick="toggleTheme()" class="theme-pill desktop-only" aria-label="Alternar tema">
-                        <i class="ph ph-sun" aria-hidden="true"></i>
-                        <i class="ph ph-moon" aria-hidden="true"></i>
-                        <span class="t-knob" aria-hidden="true"></span>
-                    </button>
-
-                    <!-- Hamburger (solo móvil) -->
-                    <button id="mobile-hamburger" onclick="toggleMobileMenu()" class="hamburger-btn mobile-only" aria-label="Abrir menú">
-                        <i class="ph ph-list"></i>
-                    </button>
-
-                    <!-- Menú móvil desplegable (solo visible en móviles) -->
-                    <div id="mobile-menu" class="mobile-menu hidden">
-                        <button id="auth-cta-register-mobile" onclick="openAuthModal('register'); toggleMobileMenu();" class="mm-item">
-                            <i class="ph ph-user-plus mm-icon"></i>
-                            <span>Crear cuenta</span>
-                        </button>
-                        <button id="auth-cta-login-mobile" onclick="openAuthModal('login'); toggleMobileMenu();" class="mm-item mm-item-primary">
-                            <i class="ph ph-sign-in mm-icon"></i>
-                            <span>Iniciar sesión</span>
-                        </button>
-
-                        <div class="mm-divider"></div>
-
-                        <button id="btn-install-pwa" onclick="triggerInstall(); toggleMobileMenu();" class="mm-item mm-item-primary hidden">
-                            <i class="ph ph-device-mobile mm-icon"></i>
-                            <span>Instalar app</span>
-                        </button>
-
-                        <button id="theme-toggle-mobile" onclick="toggleTheme(); toggleMobileMenu();" class="mm-item">
-                            <i class="ph ph-moon mm-icon theme-icon"></i>
-                            <span>Cambiar tema</span>
-                        </button>
-
-                        <button id="btn-signout-mobile" onclick="signOutUser(); toggleMobileMenu();" class="mm-item mm-item-danger hidden">
-                            <i class="ph ph-sign-out mm-icon"></i>
-                            <span>Cerrar sesión</span>
-                        </button>
-                    </div>
-                </div>
-            </header>
-
-            <!-- TÍTULO + FECHA -->
-            <div class="titlebar">
-                <div>
-                    <h1>Jornada de Trading</h1>
-                    <p class="title-sub">Diario de operaciones · <b>disciplina diaria</b></p>
-                </div>
-                <div id="date-picker-wrapper" class="date-pill" role="button" tabindex="0">
-                    <i class="ph ph-calendar-blank date-ico" aria-hidden="true"></i>
-                    <input type="date" id="datePicker" class="date-input tabular-nums">
-                    <i class="ph ph-caret-down date-chev" aria-hidden="true"></i>
-                </div>
-            </div>
-
-            <!-- ===================== PESTAÑA: OPERAR ===================== -->
-            <div id="tab-operar" class="jt-panel">
-                <div class="bento">
-
-                    <!-- HÉROE: capital actual -->
-                    <article class="mod m-hero">
-                        <div class="hero-top">
-                            <span id="kpi-label-current" class="k-lab">Capital actual</span>
-                            <div id="capital-pct-display" class="kpi-hint tabular-nums">&nbsp;</div>
-                        </div>
-                        <div id="capital-abs-display" class="hero-num tabular-nums">--</div>
-                        <div class="hero-foot">
-                            <div class="hf-item">
-                                <span id="kpi-label-initial" class="k-lab">Capital inicial</span>
-                                <span class="hf-edit">
-                                    <span id="kpi-currency-symbol" class="hf-cur">$</span>
-                                    <input type="number" step="0.01" min="0.01" id="capital-input" placeholder="0"
-                                        class="inp-inline tabular-nums" readonly tabindex="-1" aria-readonly="true">
-                                </span>
-                            </div>
-                            <span class="hf-sep" aria-hidden="true"></span>
-                            <div class="hf-item">
-                                <span class="k-lab">Profit del día</span>
-                                <div id="main-profit-display" class="hf-num tabular-nums">
-                                    <span class="text-slate-400">0.00%</span>
-                                </div>
-                            </div>
-                        </div>
-                    </article>
-
-                    <!-- SPARKLINE: evolución del capital -->
-                    <article class="mod m-spark">
-                        <div id="capital-sparkline-wrap" class="kpi-sparkline-wrap">
-                            <div class="kpi-sparkline-header">
-                                <span class="kpi-sparkline-title k-lab">Evolución del capital</span>
-                                <span id="capital-sparkline-meta" class="kpi-sparkline-meta tabular-nums"></span>
-                            </div>
-                            <div id="capital-sparkline" class="kpi-sparkline" aria-hidden="true"></div>
-                        </div>
-                    </article>
-
-                    <!-- ACCIONES: depósitos / retiros / toggle $-% -->
-                    <div class="m-actions">
-                        <button class="mod mini-act mini-dep" type="button" onclick="openCapMoveModal('deposits')" aria-label="Depósitos de capital">
-                            <span class="ma-top"><i class="ph ph-arrow-line-down" aria-hidden="true"></i> Depósitos</span>
-                            <span id="deposit-total-chip" class="ma-chip tabular-nums hidden"></span>
-                        </button>
-                        <button class="mod mini-act mini-ret" type="button" onclick="openCapMoveModal('withdrawals')" aria-label="Retiros de capital">
-                            <span class="ma-top"><i class="ph ph-arrow-line-up" aria-hidden="true"></i> Retiros</span>
-                            <span id="withdraw-total-chip" class="ma-chip tabular-nums hidden"></span>
-                        </button>
-                        <div class="mod m-toggle" role="group" aria-label="Modo de visualización">
-                            <span class="k-lab">Mostrar como</span>
-                            <div class="display-mode-switch">
-                                <button type="button" data-display-mode="dollars" class="display-mode-btn is-active" onclick="setDisplayMode('dollars')">$</button>
-                                <button type="button" data-display-mode="percent" class="display-mode-btn" onclick="setDisplayMode('percent')">%</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- PANEL TAKE PROFIT -->
-                    <article class="mod panel panel-tp">
-                        <header class="p-head">
-                            <span class="p-ico i-g" aria-hidden="true"><i class="ph ph-trend-up"></i></span>
-                            <div>
-                                <h2>Take Profit</h2>
-                                <span class="p-sub">Registra tus ganancias del día</span>
-                            </div>
-                        </header>
-
-                        <div class="p-form">
-                            <input type="text" id="tp-asset" placeholder="Activo (BTC)"
-                                class="inp inp-act uppercase" inputmode="text">
-                            <input type="number" step="0.01" min="0.01" id="tp-input" placeholder="$ 0.00"
-                                class="inp inp-amt tabular-nums" inputmode="decimal">
-                            <button onclick="addEntry('tp')" class="btn-add add-g trade-add-btn" aria-label="Agregar Take Profit">
-                                <i class="ph ph-plus"></i>
-                            </button>
-                        </div>
-
-                        <button type="button" data-details-toggle="tp" onclick="toggleAddDetails('tp')" class="details-toggle" aria-expanded="false">
-                            <span>Detalles del trade (opcional)</span>
-                            <i class="ph ph-caret-down details-toggle-chevron" aria-hidden="true"></i>
-                        </button>
-                        <div id="tp-details-panel" class="details-panel hidden">
-                            <div class="details-grid">
-                                <label class="details-field">
-                                    <span>Tipo</span>
-                                    <select id="tp-side" class="details-input">
-                                        <option value="">—</option>
-                                        <option value="LONG">LONG</option>
-                                        <option value="SHORT">SHORT</option>
-                                    </select>
-                                </label>
-                                <label class="details-field">
-                                    <span>Apalancamiento</span>
-                                    <div class="details-input-wrap">
-                                        <input id="tp-leverage" type="number" step="1" min="1" placeholder="0" class="details-input details-input-with-suffix" inputmode="numeric" />
-                                        <span class="details-input-suffix">X</span>
-                                    </div>
-                                </label>
-                                <label class="details-field">
-                                    <span>Precio entrada</span>
-                                    <input id="tp-entry" type="number" step="any" placeholder="0.00" class="details-input" inputmode="decimal" />
-                                </label>
-                                <label class="details-field">
-                                    <span>Stop Loss</span>
-                                    <input id="tp-sl-price" type="number" step="any" placeholder="0.00" class="details-input" inputmode="decimal" />
-                                </label>
-                                <label class="details-field" data-target-slot data-target-index="1">
-                                    <span>Target 1</span>
-                                    <input type="number" step="any" placeholder="0.00" class="details-input target-input" inputmode="decimal" />
-                                </label>
-                                <label class="details-field details-field-wide">
-                                    <span>Notas</span>
-                                    <textarea id="tp-notes" rows="2" placeholder="Análisis, contexto, etc." class="details-input details-textarea" maxlength="500"></textarea>
-                                </label>
-                            </div>
-                            <button type="button" class="details-add-target" data-add-target="tp" onclick="addTargetSlot('tp')">
-                                <i class="ph ph-plus"></i> Añadir target
-                            </button>
-                        </div>
-
-                        <div class="p-foot">
-                            <span class="total-pill t-g">Total: <span id="tp-total-display" class="tabular-nums">0.00%</span></span>
-                            <button onclick="clearList('tp')" class="btn-clear" type="button">Limpiar</button>
-                        </div>
-
-                        <div id="tp-list" class="space-y-2 min-h-[50px]">
-                            <div class="text-center text-slate-300 dark:text-slate-600 text-sm py-4">No hay registros</div>
-                        </div>
-                    </article>
-
-                    <!-- PANEL STOP LOSS -->
-                    <article class="mod panel panel-sl">
-                        <header class="p-head">
-                            <span class="p-ico i-r" aria-hidden="true"><i class="ph ph-trend-down"></i></span>
-                            <div>
-                                <h2>Stop Loss</h2>
-                                <span class="p-sub">Registra tus pérdidas del día</span>
-                            </div>
-                        </header>
-
-                        <div class="p-form">
-                            <input type="text" id="sl-asset" placeholder="Activo (BTC)"
-                                class="inp inp-act uppercase" inputmode="text">
-                            <input type="number" step="0.01" min="0.01" id="sl-input" placeholder="$ 0.00"
-                                class="inp inp-amt tabular-nums" inputmode="decimal">
-                            <button onclick="addEntry('sl')" class="btn-add add-r trade-add-btn" aria-label="Agregar Stop Loss">
-                                <i class="ph ph-plus"></i>
-                            </button>
-                        </div>
-
-                        <button type="button" data-details-toggle="sl" onclick="toggleAddDetails('sl')" class="details-toggle" aria-expanded="false">
-                            <span>Detalles del trade (opcional)</span>
-                            <i class="ph ph-caret-down details-toggle-chevron" aria-hidden="true"></i>
-                        </button>
-                        <div id="sl-details-panel" class="details-panel hidden">
-                            <div class="details-grid">
-                                <label class="details-field">
-                                    <span>Tipo</span>
-                                    <select id="sl-side" class="details-input">
-                                        <option value="">—</option>
-                                        <option value="LONG">LONG</option>
-                                        <option value="SHORT">SHORT</option>
-                                    </select>
-                                </label>
-                                <label class="details-field">
-                                    <span>Apalancamiento</span>
-                                    <div class="details-input-wrap">
-                                        <input id="sl-leverage" type="number" step="1" min="1" placeholder="0" class="details-input details-input-with-suffix" inputmode="numeric" />
-                                        <span class="details-input-suffix">X</span>
-                                    </div>
-                                </label>
-                                <label class="details-field">
-                                    <span>Precio entrada</span>
-                                    <input id="sl-entry" type="number" step="any" placeholder="0.00" class="details-input" inputmode="decimal" />
-                                </label>
-                                <label class="details-field">
-                                    <span>Stop Loss</span>
-                                    <input id="sl-sl-price" type="number" step="any" placeholder="0.00" class="details-input" inputmode="decimal" />
-                                </label>
-                                <label class="details-field" data-target-slot data-target-index="1">
-                                    <span>Target 1</span>
-                                    <input type="number" step="any" placeholder="0.00" class="details-input target-input" inputmode="decimal" />
-                                </label>
-                                <label class="details-field details-field-wide">
-                                    <span>Notas</span>
-                                    <textarea id="sl-notes" rows="2" placeholder="Qué falló, lección aprendida, etc." class="details-input details-textarea" maxlength="500"></textarea>
-                                </label>
-                            </div>
-                            <button type="button" class="details-add-target" data-add-target="sl" onclick="addTargetSlot('sl')">
-                                <i class="ph ph-plus"></i> Añadir target
-                            </button>
-                        </div>
-
-                        <div class="p-foot">
-                            <span class="total-pill t-r">Total: <span id="sl-total-display" class="tabular-nums">0.00%</span></span>
-                            <button onclick="clearList('sl')" class="btn-clear" type="button">Limpiar</button>
-                        </div>
-
-                        <div id="sl-list" class="space-y-2 min-h-[50px]">
-                            <div class="text-center text-slate-300 dark:text-slate-600 text-sm py-4">No hay registros</div>
-                        </div>
-                    </article>
-
-                    <!-- BALANCE DEL DÍA -->
-                    <article id="summary-card" class="mod m-balance">
-                        <span class="k-lab">Balance del día</span>
-                        <div class="bal-row">
-                            <div class="bal-pill">
-                                <span class="bp-lab"><i class="dot dot-g" aria-hidden="true"></i>Take Profit</span>
-                                <span id="footer-tp" class="bp-num gain tabular-nums">+0.00%</span>
-                            </div>
-                            <div class="bal-pill">
-                                <span class="bp-lab"><i class="dot dot-r" aria-hidden="true"></i>Stop Loss</span>
-                                <span id="footer-sl" class="bp-num loss tabular-nums">-0.00%</span>
-                            </div>
-                            <div class="bal-pill bp-neto">
-                                <span class="bp-lab">Neto</span>
-                                <span id="footer-net" class="font-bold text-lg tabular-nums">0.00%</span>
-                            </div>
-                            <button onclick="clearAll()" class="btn-danger" type="button">
-                                Limpiar todos los datos
-                            </button>
-                        </div>
-                    </article>
-
-                </div>
-            </div><!-- /#tab-operar -->
-
-            <!-- ===================== PESTAÑA: ESTADÍSTICAS ===================== -->
-            <div id="tab-stats" class="jt-panel hidden">
-                <div class="bento">
-
-                    <!-- ESTADÍSTICAS (scoreboard global) -->
-                    <section class="mod m-stats">
-                        <header class="p-head">
-                            <span class="p-ico i-cy" aria-hidden="true"><i class="ph ph-chart-pie"></i></span>
-                            <div>
-                                <h2>Estadísticas</h2>
-                                <span class="p-sub">Rendimiento global de tu cuenta</span>
-                            </div>
-                        </header>
-
-                        <!-- Movimientos de capital: depósitos y retiros (oculto si no hay) -->
-                        <div id="capital-movements" class="cap-moves hidden">
-                            <div class="cap-move">
-                                <span class="cap-move-label"><i class="dot dot-cy" aria-hidden="true"></i> Depositado</span>
-                                <span id="stats-deposited" class="cap-move-val pos tabular-nums">$0.00</span>
-                            </div>
-                            <div class="cap-move">
-                                <span class="cap-move-label"><i class="dot dot-li" aria-hidden="true"></i> Retirado</span>
-                                <span id="stats-withdrawn" class="cap-move-val neg tabular-nums">$0.00</span>
-                            </div>
-                        </div>
-
-                        <div id="stats-kpis" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"></div>
-                    </section>
-
-                    <!-- RESÚMENES MENSUALES -->
-                    <div id="summaries-section" class="m-months-wrap">
-
-                        <!-- Loading indicator for summaries -->
-                        <div id="summaries-loading" class="hidden flex justify-center summaries-loading-row">
-                            <div class="spinner" aria-hidden="true"></div>
-                        </div>
-
-                        <!-- Resumen mensual: cada tarjeta es expandible y muestra el heatmap del mes. -->
-                        <section id="monthly-panel" class="mod m-months">
-                            <h2 class="mod-title"><i class="ph ph-calendar-blank" aria-hidden="true"></i> Resumen Mensual</h2>
-                            <div id="monthly-summaries" class="months-list">
-                                <!-- JS insertará tarjetas mensuales -->
-                            </div>
-                        </section>
-
-                    </div>
-
-                </div>
-            </div><!-- /#tab-stats -->
-
-        </main>
-
-        <!-- RAIL DE NAVEGACIÓN (barra inferior en móvil) -->
-        <nav class="rail" role="tablist" aria-label="Secciones de Jornada">
-            <span class="rail-brand" aria-hidden="true">JT</span>
-            <span class="rail-sep" aria-hidden="true"></span>
-            <button id="jt-tab-operar" class="rail-btn jt-tab is-active" role="tab" aria-selected="true" onclick="switchJornadaTab('operar')">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v3M7 15v6M17 5v4M17 17v4"/><rect x="4.5" y="6" width="5" height="9" rx="1.5"/><rect x="14.5" y="9" width="5" height="8" rx="1.5"/></svg>
-                <span>Operar</span>
-            </button>
-            <button id="jt-tab-stats" class="rail-btn jt-tab" role="tab" aria-selected="false" onclick="switchJornadaTab('stats')">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/><path d="M3 21h18"/></svg>
-                <span>Estadísticas</span>
-            </button>
-            <span class="rail-dot" aria-hidden="true"></span>
-        </nav>
-    </div><!-- /.shell -->
-
-    <!-- Lógica de pestañas (Operar / Estadísticas) -->
-    <script>
-        function switchJornadaTab(name) {
-            var isStats = name === 'stats';
-            var operar = document.getElementById('tab-operar');
-            var stats = document.getElementById('tab-stats');
-            var tabOperar = document.getElementById('jt-tab-operar');
-            var tabStats = document.getElementById('jt-tab-stats');
-            if (operar) operar.classList.toggle('hidden', isStats);
-            if (stats) stats.classList.toggle('hidden', !isStats);
-            if (tabOperar) { tabOperar.classList.toggle('is-active', !isStats); tabOperar.setAttribute('aria-selected', String(!isStats)); }
-            if (tabStats) { tabStats.classList.toggle('is-active', isStats); tabStats.setAttribute('aria-selected', String(isStats)); }
-            // Al entrar a Estadísticas, regenerar el resumen mensual (mantiene datos frescos)
-            if (isStats) { try { if (typeof generateSummaries === 'function') generateSummaries(); } catch (e) {} }
-            try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
-        }
-        window.switchJornadaTab = switchJornadaTab;
-    </script>
-
-    <script type="module" src="firebase-init.js"></script>
-    <script src="app.js"></script>
-    <!-- MODAL Y TOASTS (ELEMENTOS) -->
-    <div id="toast-container" class="fixed top-6 right-6 z-50 space-y-2"></div>
-
-    <div id="modal-overlay" class="jt-overlay jt-overlay-top hidden">
-        <div class="jt-modal-card jt-modal-sm">
-            <div id="modal-message" class="jt-modal-message"></div>
-            <div class="jt-modal-actions">
-                <button id="modal-cancel" class="btn-clear">Cancelar</button>
-                <button id="modal-confirm" class="btn-danger-solid">Aceptar</button>
-            </div>
+      </div>
+      <div class="tick only-d grid" id="op-rapido">
+        <label class="fld"><span>Activo</span><div class="in"><input type="text" data-op-mirror="op-asset" placeholder="BTC" autocapitalize="characters" autocomplete="off" maxlength="40"></div></label>
+        <label class="fld"><span>Monto</span><div class="in"><u data-unidad>$</u><input type="text" data-op-mirror="op-input" inputmode="decimal" placeholder="0.00" autocomplete="off"></div></label>
+        <button type="button" class="btn sm" data-registrar-op="detalles">Detalles</button>
+        <button type="button" class="btn tp" onclick="addEntry('tp')"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1l4.6 8H.4z"/></svg>Take Profit</button>
+        <button type="button" class="btn sl" onclick="addEntry('sl')"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 9L.4 1h9.2z"/></svg>Stop Loss</button>
+      </div>
+      <div id="bybit-abiertas" class="abiertas"></div>
+      <div class="led">
+        <div>
+          <div class="grp"><h2 class="up"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1l4.6 8H.4z"/></svg><span>Take Profit</span><small id="tp-count">0</small></h2><b id="tp-total-display"></b></div>
+          <div id="tp-list"></div>
         </div>
-    </div>
-
-    <!-- MODAL: RETIROS DE CAPITAL -->
-    <div id="withdraw-modal-overlay" class="jt-overlay hidden">
-        <div class="jt-modal-card">
-            <button onclick="closeCapMoveModal('withdrawals')" class="jt-modal-close" aria-label="Cerrar">
-                <i class="ph ph-x"></i>
-            </button>
-            <div class="capmove-head">
-                <span class="p-ico i-li" aria-hidden="true"><i class="ph ph-arrow-line-up"></i></span>
-                <h3>Retiros de capital</h3>
-            </div>
-            <p class="capmove-sub">Registra el dinero que <b>sacas</b> de la cuenta. Se resta del <b>capital actual</b>, pero no afecta tu <b>capital inicial</b> ni tu rendimiento.</p>
-
-            <div class="capmove-form">
-                <div class="capmove-grid">
-                    <label class="block">
-                        <span class="jt-field-label">Monto</span>
-                        <input id="withdraw-amount" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="$ 0.00" class="custom-input tabular-nums">
-                    </label>
-                    <label class="block">
-                        <span class="jt-field-label">Fecha</span>
-                        <input id="withdraw-date" type="date" class="custom-input tabular-nums">
-                    </label>
-                </div>
-                <label class="block">
-                    <span class="jt-field-label">Nota (opcional)</span>
-                    <input id="withdraw-note" type="text" maxlength="200" placeholder="Ej. retiro al banco" class="custom-input">
-                </label>
-                <button onclick="submitCapMove('withdrawals')" class="btn-modal-submit is-ret">
-                    <i class="ph ph-arrow-line-up"></i> Registrar retiro
-                </button>
-            </div>
-
-            <div class="capmove-total-row">
-                <span>Total retirado</span>
-                <span id="withdraw-modal-total" class="capmove-total tabular-nums">$0.00</span>
-            </div>
-            <div id="withdraw-list" class="capmove-list max-h-52 overflow-y-auto"></div>
+        <div>
+          <div class="grp"><h2 class="down"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 9L.4 1h9.2z"/></svg><span>Stop Loss</span><small id="sl-count">0</small></h2><b id="sl-total-display"></b></div>
+          <div id="sl-list"></div>
         </div>
-    </div>
+      </div>
+    </section>
 
-    <!-- MODAL: DEPÓSITOS DE CAPITAL -->
-    <div id="deposit-modal-overlay" class="jt-overlay hidden">
-        <div class="jt-modal-card">
-            <button onclick="closeCapMoveModal('deposits')" class="jt-modal-close" aria-label="Cerrar">
-                <i class="ph ph-x"></i>
-            </button>
-            <div class="capmove-head">
-                <span class="p-ico i-cy" aria-hidden="true"><i class="ph ph-arrow-line-down"></i></span>
-                <h3>Depósitos de capital</h3>
-            </div>
-            <p class="capmove-sub">Registra el dinero que <b>agregas</b> a la cuenta. Se suma al <b>capital actual</b>, pero no afecta tu <b>capital inicial</b> ni tu rendimiento.</p>
+    <section id="tab-capital" class="hidden" data-s="capital" role="tabpanel" aria-label="Capital">
+      <div class="hero cap-h"><div class="lab" id="kpi-label-current">Capital actual</div><div class="num md" id="capital-abs-display"></div><div class="lab" id="capital-pct-display"></div></div>
+      <p class="px capread" id="capital-sparkline-meta"></p>
+      <div class="chart" id="capital-sparkline"></div>
+      <dl class="spec cap-s">
+        <div><dt><span id="kpi-label-initial">Capital inicial</span><small id="kpi-inicial-bybit"></small></dt><dd><output id="capital-initial-display"></output><input type="hidden" id="capital-input"></dd></div>
+        <div><dt>Resultado de trading</dt><dd id="stats-net"></dd></div>
+        <div class="fila"><button type="button" class="row" onclick="openCapMoveModal('deposits')"><span class="dt">Depósitos<small id="deposit-count">0</small></span><span class="dd" id="deposit-total-chip"></span><i data-ic="r"></i></button></div>
+        <div class="fila"><button type="button" class="row" onclick="openCapMoveModal('withdrawals')"><span class="dt">Retiros<small id="withdraw-count">0</small></span><span class="dd" id="withdraw-total-chip"></span><i data-ic="r"></i></button></div>
+        <div class="sum"><dt>Capital actual</dt><dd data-capital></dd></div>
+      </dl>
+      <div id="bybit-caja" class="hidden"></div>
+      <div class="two px cap-b"><button type="button" class="btn sm" onclick="openCapMoveModal('deposits')">Añadir depósito</button><button type="button" class="btn sm" onclick="openCapMoveModal('withdrawals')">Añadir retiro</button></div>
+      <div class="only-m"><div class="setrow cap-m"><div>Mostrar importes en<small>Cambia el símbolo, no convierte los valores</small></div>
+        <div class="seg" role="group" aria-label="Mostrar importes en">
+          <button type="button" data-display-mode="dollars" aria-pressed="true" onclick="setDisplayMode('dollars')" aria-label="Dólares">$</button>
+          <button type="button" data-display-mode="percent" aria-pressed="false" onclick="setDisplayMode('percent')" aria-label="Porcentaje">%</button>
+        </div></div></div>
+      <button type="button" class="setrow" id="btn-borrar-todo" onclick="clearAll()"><span class="down b">Borrar todos los datos<small>Todos los días, depósitos y retiros, <span class="en-app">en este teléfono</span><span class="en-web">aquí</span> y en la nube</small></span><i data-ic="r"></i></button>
+    </section>
 
-            <div class="capmove-form">
-                <div class="capmove-grid">
-                    <label class="block">
-                        <span class="jt-field-label">Monto</span>
-                        <input id="deposit-amount" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="$ 0.00" class="custom-input tabular-nums">
-                    </label>
-                    <label class="block">
-                        <span class="jt-field-label">Fecha</span>
-                        <input id="deposit-date" type="date" class="custom-input tabular-nums">
-                    </label>
-                </div>
-                <label class="block">
-                    <span class="jt-field-label">Nota (opcional)</span>
-                    <input id="deposit-note" type="text" maxlength="200" placeholder="Ej. recarga desde banco" class="custom-input">
-                </label>
-                <button onclick="submitCapMove('deposits')" class="btn-modal-submit is-dep">
-                    <i class="ph ph-arrow-line-down"></i> Registrar depósito
-                </button>
-            </div>
+    <section id="tab-stats" class="hidden" data-s="stats" role="tabpanel" aria-label="Estadísticas">
+      <div class="sec only-d flex"><h2>Estadísticas <small id="stats-cabecera"></small></h2></div>
+      <div class="sta" id="stats-kpis"></div>
+    </section>
+  </div>
+</main>
 
-            <div class="capmove-total-row">
-                <span>Total depositado</span>
-                <span id="deposit-modal-total" class="capmove-total tabular-nums">$0.00</span>
-            </div>
-            <div id="deposit-list" class="capmove-list max-h-52 overflow-y-auto"></div>
+<!-- ═══ HOJAS ═══ -->
+<div id="hoja-op" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="op-titulo" tabindex="-1">
+  <div class="sh-h"><h2 id="op-titulo">Registrar operación</h2><button type="button" class="ib" data-cerrar aria-label="Cerrar"><i data-ic="x"></i></button></div>
+  <div class="sh-b">
+    <div id="op-form">
+      <div class="frm">
+        <label class="fld"><span>Activo</span><div class="in"><input type="text" id="op-asset" placeholder="BTC" autocapitalize="characters" autocomplete="off" maxlength="40" enterkeyhint="next"></div></label>
+        <label class="fld"><span>Monto</span><div class="in"><u data-unidad>$</u><input type="text" id="op-input" inputmode="decimal" placeholder="0.00" autocomplete="off" enterkeyhint="next"></div></label>
+        <div class="rec full" id="op-recientes" role="group" aria-label="Activos recientes"></div>
+      </div>
+      <button type="button" class="disc" data-details-toggle="op" aria-expanded="false" aria-controls="op-details-panel" onclick="toggleAddDetails('op')">Detalles (opcional)<i data-ic="dn"></i></button>
+      <div id="op-details-panel" class="hidden">
+        <div class="frm details-grid">
+          <div class="fld"><span id="l-lado">Lado</span><div class="seg full lado" role="group" aria-labelledby="l-lado"><button type="button" data-lado="LONG" aria-pressed="false">Long</button><button type="button" data-lado="SHORT" aria-pressed="false">Short</button><input type="hidden" id="op-side"></div></div>
+          <label class="fld"><span>Apalancamiento</span><div class="in"><input type="text" id="op-leverage" inputmode="decimal" autocomplete="off" placeholder="1"><u>x</u></div></label>
+          <label class="fld"><span>Entrada</span><div class="in"><input type="text" id="op-entry" inputmode="decimal" autocomplete="off" placeholder="0.00"></div></label>
+          <label class="fld"><span>Stop loss</span><div class="in"><input type="text" id="op-sl-price" inputmode="decimal" autocomplete="off" placeholder="0.00"></div></label>
+          <label class="fld" data-target-slot data-target-index="1"><span>Target 1</span><div class="in"><input type="text" class="target-input" inputmode="decimal" autocomplete="off" placeholder="0.00"></div></label>
+          <button type="button" class="btn sm mas-target" data-add-target="op" onclick="addTargetSlot('op')"><i data-ic="plus"></i>Añadir target</button>
+          <label class="fld full"><span>Notas</span><div class="in ta"><textarea rows="2" id="op-notes" maxlength="500" placeholder="Contexto, motivo de entrada"></textarea></div></label>
         </div>
+      </div>
     </div>
+    <div id="row-editor-op" class="row-editor hidden"></div>
+  </div>
+  <div class="sh-f" id="op-pie"><button type="button" class="btn tp" onclick="addEntry('tp')"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1l4.6 8H.4z"/></svg>Take Profit</button><button type="button" class="btn sl" onclick="addEntry('sl')"><svg class="tri" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 9L.4 1h9.2z"/></svg>Stop Loss</button></div>
+  <div class="sh-f hidden" id="op-pie-editar"><button type="button" class="btn" onclick="cancelEdit()">Cancelar</button><button type="button" class="btn pri" onclick="saveEdit()">Guardar</button></div>
+</div>
+
+<div id="hoja-mov" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="mov-titulo" tabindex="-1">
+  <div class="sh-h"><h2 id="mov-titulo">Movimientos de capital</h2><button type="button" class="ib" data-cerrar aria-label="Cerrar"><i data-ic="x"></i></button></div>
+  <div class="sh-b">
+    <div class="tabs"><div class="seg full" role="tablist" aria-label="Tipo de movimiento">
+      <button type="button" role="tab" id="deposit-tab" aria-controls="deposit-modal-overlay" aria-selected="true" onclick="openCapMoveModal('deposits')">Depósitos</button>
+      <button type="button" role="tab" id="withdraw-tab" aria-controls="withdraw-modal-overlay" aria-selected="false" onclick="openCapMoveModal('withdrawals')">Retiros</button>
+    </div></div>
+    <p class="empty hidden" id="mov-bybit">Lo que entra o sale de tu cuenta de operar de Bybit se anota solo. No lo anotes aquí.</p>
+    <div id="deposit-modal-overlay" class="hidden" role="tabpanel" aria-labelledby="deposit-tab">
+      <div class="frm">
+        <label class="fld"><span>Monto que agregas</span><div class="in"><u class="unidad">$</u><input type="text" id="deposit-amount" inputmode="decimal" autocomplete="off" placeholder="0.00"></div></label>
+        <label class="fld"><span>Fecha</span><div class="in"><input type="date" id="deposit-date"></div></label>
+        <label class="fld full"><span>Nota (opcional)</span><div class="in"><input type="text" id="deposit-note" maxlength="200" autocomplete="off" placeholder="Ej. recarga desde banco"></div></label>
+        <p class="note full">Se suma al capital actual. No cambia el capital inicial ni tu rendimiento.</p>
+        <p class="okm full" id="deposit-ok" role="status"></p>
+        <button type="button" class="btn pri full" onclick="submitCapMove('deposits')">Registrar depósito</button>
+      </div>
+      <div class="shg">Total depositado<b id="deposit-modal-total"></b></div>
+      <div id="deposit-list"></div>
+    </div>
+    <div id="withdraw-modal-overlay" class="hidden" role="tabpanel" aria-labelledby="withdraw-tab">
+      <div class="frm">
+        <label class="fld"><span>Monto que retiras</span><div class="in"><u class="unidad">$</u><input type="text" id="withdraw-amount" inputmode="decimal" autocomplete="off" placeholder="0.00"></div></label>
+        <label class="fld"><span>Fecha</span><div class="in"><input type="date" id="withdraw-date"></div></label>
+        <label class="fld full"><span>Nota (opcional)</span><div class="in"><input type="text" id="withdraw-note" maxlength="200" autocomplete="off" placeholder="Ej. gastos del mes"></div></label>
+        <p class="note full">Se resta del capital actual. No cambia el capital inicial ni tu rendimiento.</p>
+        <p class="okm full" id="withdraw-ok" role="status"></p>
+        <button type="button" class="btn pri full" onclick="submitCapMove('withdrawals')">Registrar retiro</button>
+      </div>
+      <div class="shg">Total retirado<b id="withdraw-modal-total"></b></div>
+      <div id="withdraw-list"></div>
+    </div>
+  </div>
+</div>
+
+<div id="hoja-cuenta" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="cuenta-titulo" tabindex="-1">
+  <div class="sh-h"><h2 id="cuenta-titulo">Tu cuenta</h2><button type="button" class="ib" data-cerrar aria-label="Cerrar"><i data-ic="x"></i></button></div>
+  <div class="sh-b">
+    <div class="pw cuenta-u" data-con-sesion><span class="n" data-correo></span><span class="sync" data-sync><i></i><span></span></span></div>
+    <div class="cuenta-e" data-sin-sesion><p class="note">Entra para guardar tus operaciones en la nube y verlas en el teléfono.</p><button type="button" class="btn pri" id="auth-cta-login-mobile" onclick="openAuthModal('login')">Entrar</button><button type="button" class="btn" id="auth-cta-register-mobile" onclick="openAuthModal('register')">Crear cuenta</button></div>
+    <button type="button" class="pw" id="theme-toggle-mobile" onclick="toggleTheme()"><span class="n">Tema</span><time data-tema-texto></time></button>
+    <button type="button" class="pw hidden" id="btn-install-pwa" onclick="triggerInstall()"><span class="n">Instalar app<small>La abre desde la pantalla de inicio</small></span><i data-ic="inst"></i></button>
+    <button type="button" class="pw" id="btn-signout-mobile" data-con-sesion onclick="cerrarSesion()"><span class="n">Cerrar sesión</span><i data-ic="out"></i></button>
+  </div>
+</div>
+
+<div id="auth-modal-overlay" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" aria-describedby="auth-modal-subtitle" tabindex="-1">
+  <div class="sh-h"><h2 id="auth-modal-title">Entrar</h2><button type="button" class="ib" id="auth-modal-close" data-cerrar aria-label="Cerrar"><i data-ic="x"></i></button></div>
+  <div class="sh-b acceso">
+    <p class="vh" id="auth-modal-subtitle"></p>
+    <div class="seg full" role="tablist" aria-label="Acceso"><button type="button" role="tab" id="auth-modal-switch-login">Ya tengo cuenta</button><button type="button" role="tab" id="auth-modal-switch"><span id="auth-modal-switch-text">Crear cuenta</span></button></div>
+    <form id="auth-form" novalidate>
+      <label class="fld"><span>Correo</span><div class="in"><input type="email" id="auth-email" autocomplete="email" placeholder="tucorreo@ejemplo.com"></div></label>
+      <div class="fld"><label for="auth-password" id="auth-password-label">Contraseña</label><div class="in clave"><input type="password" id="auth-password" autocomplete="current-password"><button type="button" class="ib" id="auth-toggle-password" aria-label="Mostrar contraseña"><i data-ic="eye"></i></button></div></div>
+      <p class="err hidden" id="auth-error" role="alert"></p>
+      <button type="submit" class="btn pri wide" id="auth-modal-submit"><span class="espera hidden" id="auth-modal-submit-spinner" aria-hidden="true"></span><span id="auth-modal-submit-text">Entrar</span></button>
+    </form>
+    <div id="auth-forgot-row"><button type="button" class="lnk" id="auth-forgot-btn">Olvidé mi contraseña</button></div>
+    <button type="button" class="btn wide" id="auth-google-btn"><i data-ic="google"></i>Continuar con Google</button>
+  </div>
+</div>
+
+<div id="hoja-borrar" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="borrar-titulo" aria-describedby="borrar-texto" tabindex="-1">
+  <div class="sh-h"><h2 id="borrar-titulo">Borrar todos los datos</h2><button type="button" class="ib" data-cerrar aria-label="Cerrar"><i data-ic="x"></i></button></div>
+  <div class="sh-b borrar">
+    <p id="borrar-texto"></p>
+    <dl class="spec"><div><dt>Días con operaciones</dt><dd id="borrar-dias"></dd></div><div><dt>Operaciones</dt><dd id="borrar-ops"></dd></div><div><dt>Depósitos y retiros</dt><dd id="borrar-movs"></dd></div><div><dt>Capital inicial</dt><dd id="borrar-capital"></dd></div></dl>
+    <p class="hidden" id="borrar-bybit">Bybit sigue conectado y vuelve a empezar desde ahora: tu capital inicial será tu saldo, y solo entrará lo que cierres desde este momento. En Bybit no se borra nada.</p>
+    <p class="err hidden" id="borrar-aviso" role="alert"></p>
+  </div>
+  <div class="sh-f"><button type="button" class="btn" id="borrar-no" data-cerrar>Conservar</button><button type="button" class="btn danger" id="borrar-si" onclick="borrarTodo()">Borrar todo</button></div>
+</div>
+
+<script src="suite/iconos.js"></script>
+<script src="suite/graficos.js"></script>
+<script src="suite/suite.js"></script>
+<script src="pendientes.js"></script>
+<script src="cierre.js"></script>
+<script type="module" src="firebase-init.js" onerror="window.__sinFirebase=true;window.dispatchEvent(new Event('firebase-fallo'))"></script>
+<script src="bybit-motor.js"></script>
+<script src="bybit-jornada.js"></script>
+<script src="bybit-comprobar.js"></script>
+<script src="bybit-sync.js"></script>
+<script src="app.js"></script>
+<script src="bybit.js"></script>
 </body>
 </html>
