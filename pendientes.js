@@ -58,7 +58,7 @@ function mezclar(lista,ops,op){op=op||{};const ahora=op.ahora||Date.now(),opt=!!
   if(r){if(fin&&firma(r)===firma(fin))continue;                                    // ya está
    if(vistos.has(firma(r))||opt){if(fin)L[i]=fin;else L=L.filter(x=>x.id!==id);cambio=true}else rev('conflicto');continue}
   if(!fin)continue;                                                                 // borrada aquí y en la nube
-  if(g[0].acc==='edit'){borradas.push({clave,ns,e:fin,op:z});continue}             // la borró otro equipo: no revive
+  if(g[0].acc==='edit'&&!g.some(o=>o.env&&o.acc==='del')){borradas.push({clave,ns,e:fin,op:z});continue}             // la borró otro equipo: no revive. Si el borrado salió de aquí, fue el suyo
   if(g[0].acc==='del'&&!g.some(o=>o.env)){borradas.push({clave,ns,e:fin,op:z});continue}
   const env=g.reduce((a,o)=>o.env?Math.min(a,o.env):a,Infinity);
   if(!opt&&env!==Infinity&&ahora-env>=MIN){rev('dudosa');continue}
