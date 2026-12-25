@@ -94,7 +94,8 @@ const translations = {
                 dead: 'Entre sesiones',
                 weekend: 'Fin de semana, un nivel menos en todas las ventanas',
                 holiday: '{0}: divisas cerradas, puede haber menos volumen',
-                holiday_stocks: '{0}: bolsa de EE. UU. cerrada, un nivel menos en todas las ventanas'
+                holiday_stocks: '{0}: bolsa de EE. UU. cerrada, un nivel menos en todas las ventanas',
+                holiday_london: 'Festivo en Londres, un nivel menos en todas las ventanas'
             },
             next_golden: 'Golden hour en {0}',
             closing_golden: 'Quedan {0}',
@@ -365,7 +366,8 @@ const translations = {
                 dead: 'Between sessions',
                 weekend: 'Weekend, one level lower in every window',
                 holiday: '{0}: forex closed, volume may be lower',
-                holiday_stocks: '{0}: US stock market closed, one level lower in every window'
+                holiday_stocks: '{0}: US stock market closed, one level lower in every window',
+                holiday_london: 'London bank holiday, one level lower in every window'
             },
             next_golden: 'Golden hour in {0}',
             closing_golden: '{0} left',
@@ -1072,7 +1074,7 @@ function getCryptoLiquidity(nowMs) {
     const z = TzUtils.getZonedParts(nowMs, 'America/New_York');
     const mins = z.hour * 60 + z.minute;
     const dow = z.weekdayIndex;
-    const isWeekend = dow === 0 || dow === 6, feriado = !isWeekend && esFeriadoEEUU(z.year, z.month, z.day);
+    const isWeekend = dow === 0 || dow === 6, festivo = festivoGolden(z.year, z.month, z.day);
 
     let level, windowKey;
 
@@ -1086,12 +1088,12 @@ function getCryptoLiquidity(nowMs) {
         level = 'low';             windowKey = 'crypto.window.dead';
     }
 
-    // Fin de semana, o feriado con la bolsa de EE. UU. cerrada: un nivel menos, y no se anuncia ninguna ventana
-    if (isWeekend || feriado) {
+    // Fin de semana, o festivo en EE. UU. o en Londres: un nivel menos, y no se anuncia ninguna ventana
+    if (isWeekend || festivo) {
         if (level === 'high')        level = 'medium_high';
         else if (level === 'medium_high') level = 'medium';
         else if (level === 'medium') level = 'low';
-        windowKey = isWeekend ? 'crypto.window.weekend' : 'crypto.window.holiday_stocks';
+        windowKey = isWeekend ? 'crypto.window.weekend' : festivo;
     }
 
     return {
@@ -1103,13 +1105,19 @@ function getCryptoLiquidity(nowMs) {
     };
 }
 
-// Próxima "golden hour" (8 AM ET en día laborable y con bolsa en EE. UU.).
+// ¿Es festivo para la Golden Hour? Sin la bolsa de EE. UU. o sin Londres no la hay. Lo deciden aquí el aviso y la pantalla:
+// devuelve la frase de Cripto para ese día, o '' si no es festivo. Si lo es en los dos sitios, manda EE. UU.
+function festivoGolden(y, m, d) {
+    return esFeriadoEEUU(y, m, d) ? 'crypto.window.holiday_stocks' : esFeriadoLondres(y, m, d) ? 'crypto.window.holiday_london' : '';
+}
+
+// Próxima "golden hour" (8 AM ET en día laborable, sin festivo en EE. UU. ni en Londres).
 // Si estamos dentro de ella, devuelve cuándo cierra.
 function findNextCryptoHighWindow(nowMs) {
     const hoy = diaDe(nowMs, ZONA_NY), t0 = Math.floor(nowMs / 60000) * 60000;
     for (let i = 0; i < 8; i++) {
         const d = TzUtils.addDaysYMD(hoy, i), w = diaSemana(d);
-        if (w === 0 || w === 6 || esFeriadoEEUU(d.year, d.month, d.day)) continue;
+        if (w === 0 || w === 6 || festivoGolden(d.year, d.month, d.day)) continue;
         const a = instanteEn(d, 8, 0, ZONA_NY), b = instanteEn(d, 12, 0, ZONA_NY);
         if (nowMs < a) return { type: 'opens', minutes: (a - t0) / 60000, ms: a };
         if (nowMs < b) return { type: 'closes', minutes: (b - t0) / 60000, ms: b };
@@ -1844,7 +1852,7 @@ function renderCryptoCard(now) {
         (Math.floor(now / 60000) + next.minutes) * 60000));
 
     // Mejores ventanas en la hora del usuario
-    const p = TzUtils.getZonedParts(now, ZONA_NY), menos = p.weekdayIndex === 0 || p.weekdayIndex === 6 || !!fer, hoy = diaDe(now, ZONA_NY);
+    const p = TzUtils.getZonedParts(now, ZONA_NY), menos = p.weekdayIndex === 0 || p.weekdayIndex === 6 || !!festivoGolden(p.year, p.month, p.day), hoy = diaDe(now, ZONA_NY);
     poner(campo(card, 'crypto-windows'), CRYPTO_WINDOWS_REFERENCE.map(w => {
         const on = (p.hour >= w.a && p.hour < w.b) || p.hour + 24 < w.b;
         const b = w.b < 24 ? instanteEn(hoy, w.b, 0, ZONA_NY) : instanteEn(TzUtils.addDaysYMD(hoy, 1), w.b - 24, 0, ZONA_NY);
