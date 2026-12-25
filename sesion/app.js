@@ -252,6 +252,7 @@ const translations = {
                 kzAsia: 'Killzone de Asia comienza ahora',
                 silverBullet: 'Silver Bullet comienza ahora · ventana de 1h de alta precisión'
             },
+            fin_lista: { title: 'Abre Trading Suite', body: 'Llevas casi tres meses sin abrirla. Ábrela para seguir recibiendo los avisos de sesiones' },
             form: {
                 title_add: 'Nueva alarma', title_edit: 'Editar alarma',
                 time: 'Hora', message: 'Mensaje', message_placeholder: 'Ej. revisar posiciones', days: 'Días',
@@ -523,6 +524,7 @@ const translations = {
                 kzAsia: 'Asia Killzone starts now',
                 silverBullet: 'Silver Bullet starts now · 1h high-precision window'
             },
+            fin_lista: { title: 'Open Trading Suite', body: 'You have not opened it in almost three months. Open it to keep getting session alerts' },
             form: {
                 title_add: 'New alarm', title_edit: 'Edit alarm',
                 time: 'Time', message: 'Message', message_placeholder: 'e.g. check positions', days: 'Days',
@@ -2227,7 +2229,7 @@ function alLlegarNoticias() {
 
 // Las noticias pueden confirmar o mover la fecha de FOMC, nóminas o IPC: sus avisos se vuelven a programar.
 let __fechasMacro = '';
-function fechasMacro() { return ['fomc', 'nfp', 'cpi'].map(id => { const e = findNextPresetEvent(id, Date.now()); return e ? e.fireAt : 0; }).join(); }
+function fechasMacro() { return ['fomc', 'nfp', 'cpi'].map(id => { const e = findNextPresetEvent(id, Date.now()); return e ? e.fireAt : 0; }).join() + (__hasNativeNotify() ? claveNoticias() : ''); }
 function reprogramarSiCambia() { if (fechasMacro() !== __fechasMacro) rescheduleAllNotifications(); }
 
 // Tras publicarse un dato que interesa se vuelve a preguntar solo por él. Con la página oculta no se pregunta nada.
@@ -2868,7 +2870,99 @@ function pruneEventReminders(now) {
     if (notificationState.eventReminders.length !== before || notificationState.resultAlerts.length !== res) saveNotificationState();
 }
 
-function rescheduleAllNotifications() {
+// --- App de Android: las próximas horas de cada aviso fijo ---
+// Android pone una sola alarma por aviso, la siguiente de su lista, y al sonar pasa a la otra: así suenan aunque la app no se abra.
+// Las reglas (festivos, cambio de hora, fechas oficiales) se quedan aquí; Android solo recibe horas.
+const HORAS_DIAS = 120, HORAS_VALEN_MS = 6 * 3600000, FIN_LISTA_DIAS = 85; // Android puede parar una app desde el día 90 sin usarla
+const PRESETS_NOTICIA = ['fomc', 'nfp', 'cpi', 'cme'], MERCADO_DE_PRESET = { openNasdaq: 'nasdaq', openNY: 'ny', openLondon: 'london', openTokyo: 'tokyo', openSydney: 'sydney' };
+let __horas = null;          // { base, clave, L: { preset: [ms…] } }
+let __horasEnMarcha = null;  // { idioma } mientras se calculan
+// La última vez que Android recibió todas las listas, para todas las páginas: { t, de }, con `de` = avisos puestos, idioma y calendario.
+// En cuanto se manda algo distinto se borra, porque Android tira la lista de un aviso que se apaga.
+const LISTAS_KEY = 'avisos_listas_v1';
+const LISTAS_AL_DIA_MS = 24 * 3600000;     // pasado esto se recalculan al abrir, a ratos
+const LISTAS_SIN_FALTA_MS = 48 * 3600000;  // y pasado esto, además, no se deja salir de la página sin acabarlas
+function listasMandadas(now, ms) {
+    try {
+        const m = JSON.parse(localStorage.getItem(LISTAS_KEY));
+        return m && now >= m.t && now - m.t < ms ? m : null;
+    } catch (e) { return null; }
+}
+function apuntarListas(m) {
+    try { if (m) localStorage.setItem(LISTAS_KEY, JSON.stringify(m)); else localStorage.removeItem(LISTAS_KEY); } catch (e) { /* sin almacenamiento se calculan cada vez */ }
+}
+// Lo que el calendario dice de esas noticias: si cambia, sus listas ya no valen
+function claveNoticias() {
+    return eventosNoticias().filter(e => PRESETS_NOTICIA.includes(e.guia)).map(e => [e.guia, e.ms, e.hora, e.fuente, e.id].join('/')).sort().join();
+}
+function horasDePresets(now) {
+    return horasRecientes(now) && __horas.clave === claveNoticias() ? __horas.L : null;
+}
+function horasRecientes(now) {
+    return !!__horas && now >= __horas.base && now - __horas.base < HORAS_VALEN_MS;
+}
+// Lo mismo que daría la página abriéndola a cada momento. Una noticia puede no tener aún fecha exacta y tenerla más cerca del día: se pregunta día a día
+function* calcularHoras(id, base) {
+    const L = [], fin = base + HORAS_DIAS * DIA_MS, mkt = MERCADO_DE_PRESET[id] && mercado(MERCADO_DE_PRESET[id]);
+    // Aperturas: las mismas jornadas que mira proximaApertura, pero de diez en diez días en vez de repetirlas por cada una
+    if (mkt) {
+        for (let t = base; t < fin; t += 10 * DIA_MS) {
+            for (const j of jornadasDe(mkt, t, t + 10 * DIA_MS)) if (!j.cerrado && j.a > (L.length ? L[L.length - 1] : base) && j.a <= fin) L.push(j.a);
+            yield;
+        }
+        return L;
+    }
+    for (let t = base; t < fin;) {
+        const e = findNextPresetEvent(id, t);
+        if (e && e.fireAt > t) { if (e.fireAt > fin) break; L.push(e.fireAt); t = e.fireAt; }
+        else if (PRESETS_NOTICIA.includes(id)) t += DIA_MS;
+        else break;
+        yield;
+    }
+    return L;
+}
+// Son varios cientos de cálculos: a ratos de 10 ms, para que no se note al abrir. Mientras, Android conserva la lista que tenía.
+// `calma`: Android ya tiene unas listas que valen; se espera más, para no frenar a quien abre y cambia de página enseguida.
+function prepararHoras(calma) {
+    if (__horasEnMarcha) { __horasEnMarcha.idioma = currentLang; return; }
+    // Si solo ha cambiado el calendario, las de las sesiones siguen valiendo
+    const yo = __horasEnMarcha = { idioma: currentLang }, quedan = horasRecientes(Date.now());
+    let base = quedan ? __horas.base : Date.now(), L = quedan ? { ...__horas.L } : {};
+    let ids = quedan ? PRESETS_NOTICIA : Object.keys(DEFAULT_NOTIF_STATE.presets), clave = claveNoticias(), i = 0, g = null;
+    const paso = deGolpe => {
+        if (__horasEnMarcha !== yo) return; // ya se acabó de golpe
+        try {
+            for (const t0 = Date.now(); ;) {
+                const now = Date.now();
+                if (now < base || now - base >= HORAS_VALEN_MS) { // la app estuvo parada a medias: se empieza otra vez
+                    base = now; L = {}; ids = Object.keys(DEFAULT_NOTIF_STATE.presets); clave = claveNoticias(); i = 0; g = null;
+                }
+                if (i === ids.length) {
+                    const ahora = claveNoticias(); // el calendario puede haber llegado mientras tanto
+                    if (ahora === clave) break;
+                    clave = ahora; ids = PRESETS_NOTICIA; i = 0;
+                }
+                g = g || calcularHoras(ids[i], base);
+                const r = g.next();
+                if (r.done) { L[ids[i++]] = r.value; g = null; }
+                const pasa = Date.now() - t0;
+                if (!deGolpe && (pasa >= 10 || pasa < 0)) { setTimeout(paso, 0); return; }
+            }
+        } catch (e) { console.warn('horas', e); acaba(); return; }
+        __horas = { base, clave, L };
+        acaba();
+        const antes = currentLang; // Inicio pinta en español, pero los avisos van en el idioma de Sesión
+        currentLang = yo.idioma;
+        try { rescheduleAllNotifications(true); } finally { currentLang = antes; }
+    };
+    // Al salir de la página o de la app se termina de golpe lo que falte, pero solo si Android no tiene ya unas listas que valgan
+    const alOcultar = () => { if (document.hidden && !listasMandadas(Date.now(), LISTAS_SIN_FALTA_MS)) paso(true); };
+    const acaba = () => { __horasEnMarcha = null; document.removeEventListener('visibilitychange', alOcultar); };
+    document.addEventListener('visibilitychange', alOcultar);
+    setTimeout(paso, calma ? 3000 : 300);
+}
+
+function rescheduleAllNotifications(trasPreparar) {
     // Los que acaban de vencer y aún no han saltado suenan ahora: borrarlos los perdería
     const debidos = __notifTimers.filter(a => a.fireAt <= Date.now() && Date.now() - a.fireAt < NOTIF_TARDE_MS);
     clearAllNotifTimers();
@@ -2880,7 +2974,7 @@ function rescheduleAllNotifications() {
     // y deben funcionar aunque el interruptor general esté apagado.
     const granted = notifSupported() && notifPermission() === 'granted';
     if (!granted) {
-        if (__hasNativeNotify()) { try { window.AndroidNotify.setAlarms('[]'); } catch (e) {} }
+        if (__hasNativeNotify()) { apuntarListas(null); try { window.AndroidNotify.setAlarms('[]'); } catch (e) {} }
         updateNotifTriggerVisual();
         repintarAvisos();
         return;
@@ -2892,13 +2986,32 @@ function rescheduleAllNotifications() {
     // App nativa Android: delegamos la programación al sistema (dispara en segundo plano).
     if (__hasNativeNotify()) {
         const alarms = [];
+        let listas = null; // lo que se apunta si van todas
         if (notificationState.enabled) {
+            const L = horasDePresets(now);
+            const de = [Object.keys(notificationState.presets).filter(k => notificationState.presets[k]).sort().join(), currentLang, claveNoticias()].join('|');
+            let faltan = false;
             Object.keys(notificationState.presets).forEach(presetId => {
                 if (!notificationState.presets[presetId]) return;
-                const evt = findNextPresetEvent(presetId, now);
-                if (!evt || !(evt.fireAt > now)) return;
-                alarms.push({ id: 'preset_' + presetId, title: evt.title, body: evt.body || '', fireAt: evt.fireAt, repeat: false });
+                const evt = findNextPresetEvent(presetId, now), hay = !!evt && evt.fireAt > now, horas = L && L[presetId] && L[presetId].filter(x => x > now);
+                const a = { id: 'preset_' + presetId, title: evt ? evt.title : presetId.toUpperCase(), body: (evt ? evt.body : t('notifs.preset_msg.' + presetId)) || '', fireAt: hay ? evt.fireAt : 0, repeat: false };
+                if (horas && (!hay || horas[0] === evt.fireAt)) {
+                    if (!horas.length) return;
+                    a.fireAt = horas[0];
+                    a.horas = horas;
+                } else faltan = true; // sin `horas`, Android conserva las que tuviera a partir de fireAt
+                alarms.push(a);
             });
+            if (!faltan) listas = { t: __horas ? __horas.base : now, de };
+            else {
+                const m = listasMandadas(now, Infinity);
+                if (m && m.de === de) listas = m; // Android conserva las suyas
+                // Tras calcular no se repite, salvo que la app se parara justo al acabar
+                if (!(listas && now - m.t < LISTAS_AL_DIA_MS) && (trasPreparar !== true || !horasRecientes(now))) prepararHoras(!!listas);
+            }
+            // Unos días antes de que se acaben las listas, un solo aviso. Va dentro de uno de ellos, para no gastar otra alarma
+            const uno = alarms.find(a => a.horas);
+            if (uno) { const d = new Date(now + FIN_LISTA_DIAS * DIA_MS); d.setHours(10, 0, 0, 0); uno.fin = d.getTime(); uno.finTitulo = t('notifs.fin_lista.title'); uno.finTexto = t('notifs.fin_lista.body'); }
             notificationState.custom.forEach(alarm => {
                 if (!alarm.enabled) return;
                 const next = nextCustomAlarmTime(alarm, now);
@@ -2919,7 +3032,9 @@ function rescheduleAllNotifications() {
             alarms.push({ id: 'res_' + r.key, kind: 'resultado', title: r.title, body: '', fireAt: r.release, release: r.release, eventId: r.eventId, name: r.name, country: r.country,
                 forecast: r.forecast || '', previous: r.previous || '', lang: currentLang, repeat: false });
         });
-        try { window.AndroidNotify.setAlarms(JSON.stringify(alarms)); }
+        // Se borra antes y se apunta después: si algo falla en medio, se vuelven a calcular
+        if (!listas) apuntarListas(null);
+        try { window.AndroidNotify.setAlarms(JSON.stringify(alarms)); if (listas) apuntarListas(listas); }
         catch (e) { console.warn('setAlarms error:', e); }
         updateNotifTriggerVisual();
         repintarAvisos();
