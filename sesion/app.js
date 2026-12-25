@@ -2817,14 +2817,18 @@ function scheduleOneNotif(clave, fireAt, title, body, vale) {
     // Cap a ~24 días (límite de setTimeout int32)
     if (delay > 2147483647) return;
     const a = { clave, fireAt, title, body, vale };
-    a.timer = setTimeout(() => {
-        __notifTimers = __notifTimers.filter(x => x !== a);
+    const salta = () => {
+        // Si el reloj se corrigió hacia atrás, aún no es la hora: se vuelve a poner con lo que falta. Con la pestaña oculta, la reprogramación llegaría un minuto después
+        const falta = fireAt - Date.now(), pronto = falta > 1000;
+        if (pronto) a.timer = setTimeout(salta, Math.min(falta, 2147483647));
+        else __notifTimers = __notifTimers.filter(x => x !== a);
         releerAvisos();
-        sonar(a);
+        if (!pronto) sonar(a);
         // Reagendar el ciclo completo para captar próximas ocurrencias. Un segundo después: hacerlo ya borraría los que vencen a la vez
         clearTimeout(__notifReprograma);
         __notifReprograma = setTimeout(rescheduleAllNotifications, 1000);
-    }, Math.max(delay, 0));
+    };
+    a.timer = setTimeout(salta, Math.max(delay, 0));
     __notifTimers.push(a);
 }
 

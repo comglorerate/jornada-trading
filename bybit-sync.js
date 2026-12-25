@@ -41,12 +41,12 @@ async function semana(uid, k, rev) { const v = guarda.s.get(k); if (v && v.rev =
   return { error: 'ALMACEN', codigo: 0 }; }
 
 /* De una respuesta con semanas y saldo a un informe. dias y cap: lo que ya hay en Jornada, solo para comparar */
-async function arma(uid, r, { dias, cap, desde, vistas: otras }) { const inicio = desde || DESDE; if (guarda.uid !== uid) { olvidar(); guarda.uid = uid; } const f = { log: [], ejec: [], cierres: [] };
+async function arma(uid, r, { dias, cap, desde, ini, vistas: otras }) { const inicio = desde || DESDE; if (guarda.uid !== uid) { olvidar(); guarda.uid = uid; } const f = { log: [], ejec: [], cierres: [] };
   for (const { k, rev } of r.semanas) { const s = await semana(uid, k, rev); if (s.error) return s; for (const t in f) for (const x of s.f[t]) f[t].push(x); }
   const a = r.ahora || {}; if (!a.saldo || !isFinite(a.saldo.usdt) || !(a.saldo.at > 0)) return { error: 'SERVIDOR', codigo: 0 };
   let i; try { const v = vistas(a.vistas); for (const k in otras || {}) if (!v[k] || otras[k].visto > v[k].visto) v[k] = otras[k];   // el stop que vio otro teléfono también vale
     i = C().informe(f, { desde: inicio, zona: zona(), saldo: a.saldo, posiciones: a.posiciones, vistas: v, dias, cap }); i.vistasDe = v; i.cuenta = r.cuenta || ''; } catch (e) { return { error: 'FORMATO', codigo: 0 }; }
-  guarda.revisar = [...new Set(i.lec.provis.map(p => J().semana(p.cierre)))].slice(-8); return Object.assign(i, { ultima: r.ultima, paginas: r.paginas ?? null, repetidas: r.repetidas || 0 }); }
+  guarda.revisar = [...new Set([...(i.hueco || []).slice(0, 2).filter(Boolean).map(J().semana), ...[...new Set(i.lec.provis.map(p => J().semana(p.cierre)))].slice(-6)])]; return Object.assign(i, { ultima: r.ultima, paginas: r.paginas ?? null, repetidas: r.repetidas || 0, corta: corta(ini, i) }); }
 const vistas = v => { const s = {}; for (const k in v || {}) s[k] = { ...(Number(v[k].sl) > 0 ? { sl: Number(v[k].sl) } : {}), tps: (v[k].tps || []).map(Number).filter(x => x > 0), visto: Number(v[k].visto) || 0 }; return s; };
 
 /* ══════════ Guardar en Jornada (ESPECIFICACION de Bybit, 5.1). Todo son transacciones: o entra entero, o no entra ══════════
