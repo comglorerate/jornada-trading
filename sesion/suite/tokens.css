@@ -1,0 +1,33 @@
+/* Trading Suite · tokens. Copiar tal cual a <repo>/suite/tokens.css
+   Oscuro por defecto. Claro con html.light; html.jt es Jornada, cuyo código antiguo solo maneja `dark` (ESPECIFICACION 2.3). */
+@font-face{font-family:Barlow;font-weight:400;font-display:swap;src:url(fonts/Barlow-400.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:500;font-display:swap;src:url(fonts/Barlow-500.woff2) format("woff2")}
+@font-face{font-family:Barlow;font-weight:600;font-display:swap;src:url(fonts/Barlow-600.woff2) format("woff2")}
+:root{
+  /* superficies y líneas */
+  --bg:#141617; --panel:#1b1e1f; --raised:#202425;
+  --line:#2a2e30; --line2:#3d4447; --ctl:#70797d;
+  /* texto */
+  --ink:#eef0f0; --soft:#b4bbbe; --mute:#8f989c;
+  /* significado: ganancia, pérdida, ahora */
+  --up:#45c4a0; --down:#ee6a5c; --now:#f1b440; --mark:#f1b440;
+  --up-1:#1a2b27; --up-2:#1f3c35; --up-3:#265548;
+  --down-1:#2e201f; --down-2:#442826; --down-3:#623430;
+  /* gráficos */
+  --bar:#3a4144; --bar-on:#cdd2d3; --bar-on-ink:#141617;
+  --band:#1f2223; --band2:#2a2d2e;
+  --scrim:rgba(6,7,8,.66);
+  color-scheme:dark;
+}
+html.light,html.jt:not(.dark){
+  --bg:#f5f6f6; --panel:#ffffff; --raised:#ffffff;
+  --line:#dcdfe0; --line2:#bfc5c7; --ctl:#7c8589;
+  --ink:#15181a; --soft:#444b4f; --mute:#5f676b;
+  --up:#006f58; --down:#bd2e22; --now:#ad5300; --mark:#c86f00;
+  --up-1:#dfeae8; --up-2:#c9deda; --up-3:#accec7;
+  --down-1:#f0e4e3; --down-2:#ebd2d0; --down-3:#e4bab6;
+  --bar:#d3d8da; --bar-on:#2a2f32; --bar-on-ink:#f5f6f6;
+  --band:#ebedee; --band2:#dfe2e3;
+  --scrim:rgba(20,24,26,.42);
+  color-scheme:light;
+}
