@@ -93,7 +93,8 @@ const translations = {
                 asia: 'Sesión de Asia',
                 dead: 'Entre sesiones',
                 weekend: 'Fin de semana, un nivel menos en todas las ventanas',
-                holiday: '{0}: divisas cerradas, puede haber menos volumen'
+                holiday: '{0}: divisas cerradas, puede haber menos volumen',
+                holiday_stocks: '{0}: bolsa de EE. UU. cerrada, un nivel menos en todas las ventanas'
             },
             next_golden: 'Golden hour en {0}',
             closing_golden: 'Quedan {0}',
@@ -363,7 +364,8 @@ const translations = {
                 asia: 'Asia session',
                 dead: 'Between sessions',
                 weekend: 'Weekend, one level lower in every window',
-                holiday: '{0}: forex closed, volume may be lower'
+                holiday: '{0}: forex closed, volume may be lower',
+                holiday_stocks: '{0}: US stock market closed, one level lower in every window'
             },
             next_golden: 'Golden hour in {0}',
             closing_golden: '{0} left',
@@ -1070,7 +1072,7 @@ function getCryptoLiquidity(nowMs) {
     const z = TzUtils.getZonedParts(nowMs, 'America/New_York');
     const mins = z.hour * 60 + z.minute;
     const dow = z.weekdayIndex;
-    const isWeekend = dow === 0 || dow === 6;
+    const isWeekend = dow === 0 || dow === 6, feriado = !isWeekend && esFeriadoEEUU(z.year, z.month, z.day);
 
     let level, windowKey;
 
@@ -1084,12 +1086,12 @@ function getCryptoLiquidity(nowMs) {
         level = 'low';             windowKey = 'crypto.window.dead';
     }
 
-    // Penalty de fin de semana: bajar un nivel y forzar windowKey weekend
-    if (isWeekend) {
+    // Fin de semana, o feriado con la bolsa de EE. UU. cerrada: un nivel menos, y no se anuncia ninguna ventana
+    if (isWeekend || feriado) {
         if (level === 'high')        level = 'medium_high';
         else if (level === 'medium_high') level = 'medium';
         else if (level === 'medium') level = 'low';
-        windowKey = 'crypto.window.weekend';
+        windowKey = isWeekend ? 'crypto.window.weekend' : 'crypto.window.holiday_stocks';
     }
 
     return {
@@ -1101,13 +1103,13 @@ function getCryptoLiquidity(nowMs) {
     };
 }
 
-// Próxima "golden hour" (8 AM ET en día laborable).
+// Próxima "golden hour" (8 AM ET en día laborable y con bolsa en EE. UU.).
 // Si estamos dentro de ella, devuelve cuándo cierra.
 function findNextCryptoHighWindow(nowMs) {
     const hoy = diaDe(nowMs, ZONA_NY), t0 = Math.floor(nowMs / 60000) * 60000;
     for (let i = 0; i < 8; i++) {
         const d = TzUtils.addDaysYMD(hoy, i), w = diaSemana(d);
-        if (w === 0 || w === 6) continue;
+        if (w === 0 || w === 6 || esFeriadoEEUU(d.year, d.month, d.day)) continue;
         const a = instanteEn(d, 8, 0, ZONA_NY), b = instanteEn(d, 12, 0, ZONA_NY);
         if (nowMs < a) return { type: 'opens', minutes: (a - t0) / 60000, ms: a };
         if (nowMs < b) return { type: 'closes', minutes: (b - t0) / 60000, ms: b };
@@ -1829,9 +1831,9 @@ function renderCryptoCard(now) {
     const liq = getCryptoLiquidity(now), nivel = NIVELES.indexOf(liq.level), next = findNextCryptoHighWindow(now);
 
     setText(card, 'crypto-level', t(liq.levelLabelKey));
-    // En feriado de divisas el nivel sigue siendo el de la hora, pero no se dice que Londres o Nueva York estén abiertas
-    const hoyNY = TzUtils.getZonedParts(now, ZONA_NY), fer = getHolidaysForYear(hoyNY.year).find(x => x.forexClose && x.month === hoyNY.month && x.day === hoyNY.day);
-    setText(card, 'crypto-window', fer && liq.windowKey !== 'crypto.window.weekend' ? t('crypto.window.holiday', [nombreFeriado(fer)]) : t(liq.windowKey));
+    // En feriado se dice cuál, y qué está cerrado: también las divisas, o solo la bolsa
+    const hoyNY = TzUtils.getZonedParts(now, ZONA_NY), fer = getHolidaysForYear(hoyNY.year).find(x => x.stocksClose && x.month === hoyNY.month && x.day === hoyNY.day);
+    setText(card, 'crypto-window', fer && liq.windowKey !== 'crypto.window.weekend' ? t(fer.forexClose ? 'crypto.window.holiday' : 'crypto.window.holiday_stocks', [nombreFeriado(fer)]) : t(liq.windowKey));
     const g = campo(card, 'crypto-fill');
     g.setAttribute('aria-label', t('crypto.level_n', [nivel + 1]));
     Array.from(g.children).forEach((x, i) => x.classList.toggle('on', i <= nivel));
@@ -1842,11 +1844,11 @@ function renderCryptoCard(now) {
         (Math.floor(now / 60000) + next.minutes) * 60000));
 
     // Mejores ventanas en la hora del usuario
-    const p = TzUtils.getZonedParts(now, ZONA_NY), finde = p.weekdayIndex === 0 || p.weekdayIndex === 6, hoy = diaDe(now, ZONA_NY);
+    const p = TzUtils.getZonedParts(now, ZONA_NY), menos = p.weekdayIndex === 0 || p.weekdayIndex === 6 || !!fer, hoy = diaDe(now, ZONA_NY);
     poner(campo(card, 'crypto-windows'), CRYPTO_WINDOWS_REFERENCE.map(w => {
         const on = (p.hour >= w.a && p.hour < w.b) || p.hour + 24 < w.b;
         const b = w.b < 24 ? instanteEn(hoy, w.b, 0, ZONA_NY) : instanteEn(TzUtils.addDaysYMD(hoy, 1), w.b - 24, 0, ZONA_NY);
-        return `<tr class="cw-row ${on ? 'on' : ''}"><td>${escapeHtml(t('crypto.best.' + w.id))}</td><td class="${on ? '' : 'soft'}">${escapeHtml(t('crypto.level.' + NIVELES[finde ? w.nivel - 1 : w.nivel]))}</td><td>${rango(instanteEn(hoy, w.a, 0, ZONA_NY), b)}</td></tr>`;
+        return `<tr class="cw-row ${on ? 'on' : ''}"><td>${escapeHtml(t('crypto.best.' + w.id))}</td><td class="${on ? '' : 'soft'}">${escapeHtml(t('crypto.level.' + NIVELES[menos ? w.nivel - 1 : w.nivel]))}</td><td>${rango(instanteEn(hoy, w.a, 0, ZONA_NY), b)}</td></tr>`;
     }).join(''));
 
     renderCryptoClocks(now);
