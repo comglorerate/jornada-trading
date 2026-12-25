@@ -23,16 +23,18 @@ try{window.AndroidUi&&AndroidUi.setTheme(l?'light':'dark')}catch(e){}})(document
 <link rel="stylesheet" href="suite/tokens.css">
 <link rel="stylesheet" href="suite/suite.css">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="web.css">
 </head>
 <body class="auth-pending" data-tab="operar">
 
 <header class="top">
   <div class="top-row">
     <div class="top-l">
+      <nav class="sitio en-web" aria-label="Páginas"><a href="./" aria-current="page"><i data-ic="jornada"></i><span>Jornada</span></a><a href="sesion/"><i data-ic="sesion"></i><span>Sesión</span></a></nav>
       <h1 class="wm only-d">Jornada</h1>
       <div class="nav-d" id="nav-dia">
         <button type="button" class="ib" data-dia="-1" aria-label="Día anterior"><i data-ic="l"></i></button>
-        <label class="lbl" id="date-picker-wrapper"><span id="fecha-texto"></span><input type="date" id="datePicker" aria-label="Elegir fecha"></label>
+        <label class="lbl" id="date-picker-wrapper"><span id="fecha-texto"></span><input type="date" id="datePicker" autocomplete="off" aria-label="Elegir fecha"></label>
         <button type="button" class="ib" id="dia-siguiente" data-dia="1" aria-label="Día siguiente"><i data-ic="r"></i></button>
         <button type="button" class="lnk hidden" id="ir-hoy" onclick="ponerFecha(hoyKey())">Hoy</button>
       </div>
@@ -114,7 +116,7 @@ try{window.AndroidUi&&AndroidUi.setTheme(l?'light':'dark')}catch(e){}})(document
       <p class="px capread" id="capital-sparkline-meta"></p>
       <div class="chart" id="capital-sparkline"></div>
       <dl class="spec cap-s">
-        <div><dt><span id="kpi-label-initial">Capital inicial</span><small id="kpi-inicial-bybit"></small></dt><dd><output id="capital-initial-display"></output><input type="hidden" id="capital-input"></dd></div>
+        <div><dt><span id="kpi-label-initial">Capital inicial</span><small id="kpi-inicial-bybit"></small></dt><dd><output id="capital-initial-display"></output><input type="hidden" id="capital-input" autocomplete="off"></dd></div>
         <div><dt>Resultado de trading</dt><dd id="stats-net"></dd></div>
         <div class="fila"><button type="button" class="row" onclick="openCapMoveModal('deposits')"><span class="dt">Depósitos<small id="deposit-count">0</small></span><span class="dd" id="deposit-total-chip"></span><i data-ic="r"></i></button></div>
         <div class="fila"><button type="button" class="row" onclick="openCapMoveModal('withdrawals')"><span class="dt">Retiros<small id="withdraw-count">0</small></span><span class="dd" id="withdraw-total-chip"></span><i data-ic="r"></i></button></div>
@@ -150,13 +152,13 @@ try{window.AndroidUi&&AndroidUi.setTheme(l?'light':'dark')}catch(e){}})(document
       <button type="button" class="disc" data-details-toggle="op" aria-expanded="false" aria-controls="op-details-panel" onclick="toggleAddDetails('op')">Detalles (opcional)<i data-ic="dn"></i></button>
       <div id="op-details-panel" class="hidden">
         <div class="frm details-grid">
-          <div class="fld"><span id="l-lado">Lado</span><div class="seg full lado" role="group" aria-labelledby="l-lado"><button type="button" data-lado="LONG" aria-pressed="false">Long</button><button type="button" data-lado="SHORT" aria-pressed="false">Short</button><input type="hidden" id="op-side"></div></div>
+          <div class="fld"><span id="l-lado">Lado</span><div class="seg full lado" role="group" aria-labelledby="l-lado"><button type="button" data-lado="LONG" aria-pressed="false">Long</button><button type="button" data-lado="SHORT" aria-pressed="false">Short</button><input type="hidden" id="op-side" autocomplete="off"></div></div>
           <label class="fld"><span>Apalancamiento</span><div class="in"><input type="text" id="op-leverage" inputmode="decimal" autocomplete="off" placeholder="1"><u>x</u></div></label>
           <label class="fld"><span>Entrada</span><div class="in"><input type="text" id="op-entry" inputmode="decimal" autocomplete="off" placeholder="0.00"></div></label>
           <label class="fld"><span>Stop loss</span><div class="in"><input type="text" id="op-sl-price" inputmode="decimal" autocomplete="off" placeholder="0.00"></div></label>
           <label class="fld" data-target-slot data-target-index="1"><span>Target 1</span><div class="in"><input type="text" class="target-input" inputmode="decimal" autocomplete="off" placeholder="0.00"></div></label>
           <button type="button" class="btn sm mas-target" data-add-target="op" onclick="addTargetSlot('op')"><i data-ic="plus"></i>Añadir target</button>
-          <label class="fld full"><span>Notas</span><div class="in ta"><textarea rows="2" id="op-notes" maxlength="500" placeholder="Contexto, motivo de entrada"></textarea></div></label>
+          <label class="fld full"><span>Notas</span><div class="in ta"><textarea rows="2" id="op-notes" autocomplete="off" maxlength="500" placeholder="Contexto, motivo de entrada"></textarea></div></label>
         </div>
       </div>
     </div>
@@ -251,5 +253,6 @@ try{window.AndroidUi&&AndroidUi.setTheme(l?'light':'dark')}catch(e){}})(document
 <script src="bybit-sync.js"></script>
 <script src="app.js"></script>
 <script src="bybit.js"></script>
+<script src="web.js"></script>
 </body>
 </html>

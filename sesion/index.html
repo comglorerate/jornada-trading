@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<!-- Copia que genera trading-app/sync-sesion-web.mjs. No se edita a mano. -->
+<html lang="es" data-sitio="jornada">
+<head>
+    <meta charset="UTF-8">
+    <script>if(/\/sesion$/.test(location.pathname))location.replace(location.pathname+'/'+location.search+location.hash)</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#141617">
+    <script>(function(h){var t=null;try{t=localStorage.getItem('theme')}catch(e){}
+var l=t==='light';h.classList.toggle('light',l);h.classList.toggle('dark',!l);
+if(window.AndroidAuth)h.classList.add('in-app');
+var m=document.querySelector('meta[name=theme-color]');if(m)m.content=l?'#f5f6f6':'#141617';
+try{window.AndroidUi&&AndroidUi.setTheme(l?'light':'dark')}catch(e){}})(document.documentElement)</script>
+    <title>Horarios de Mercados Financieros</title>
+    <meta name="description" content="Sesiones y horarios de los principales mercados de acciones y divisas, con estado en vivo, festivos y ventanas de volatilidad.">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Sesión">
+
+    <link rel="preload" href="suite/fonts/Barlow-400.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="suite/fonts/Barlow-500.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="suite/fonts/Barlow-600.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="suite/tokens.css?v=3.1.0">
+    <link rel="stylesheet" href="suite/suite.css?v=3.1.0">
+    <link rel="stylesheet" href="styles.css?v=3.1.0">
+
+    <link rel="stylesheet" href="../web.css">
+    <link rel="manifest" href="../manifest.json">
+    <link rel="icon" href="icons/icon-192.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="icons/icon-192.svg">
+</head>
+<body>
+    <header class="top">
+        <div class="top-row">
+            <div class="top-l">
+                <h1 class="vh" data-i18n="title">Horarios de Mercados Financieros</h1>
+                <nav class="sitio" data-i18n-aria-label="ui.site" aria-label="Páginas"><a href="../"><i data-ic="jornada"></i><span data-i18n="ui.journal">Jornada</span></a><a href="./" aria-current="page"><i data-ic="sesion"></i><span data-i18n="ui.session">Sesión</span></a></nav>
+                <span class="wm only-d" aria-hidden="true" data-i18n="ui.session">Sesión</span>
+                <button type="button" class="tz" id="user-timezone" aria-haspopup="dialog">
+                    <b id="user-clock-text" data-clock></b><span><span id="user-timezone-text"></span><i data-ic="dn"></i></span>
+                </button>
+            </div>
+            <button type="button" class="ib" id="notif-trigger" aria-haspopup="dialog"><i data-ic="bell"></i><span class="dot" data-field="notif-active-dot"></span></button>
+            <button type="button" class="ib tema" data-tema></button>
+        </div>
+        <div class="scale" data-scale="132"></div>
+    </header>
+
+    <main>
+        <ul class="mks" id="market-summary" data-i18n-aria-label="ui.markets" aria-label="Estado de los mercados"></ul>
+        <div id="market-notice"></div>
+
+        <div class="dash s">
+            <section id="sec-forex" data-tab="forex" data-s="forex" aria-labelledby="timeline-heading">
+                <div class="fx1">
+                    <h2 class="vh" id="timeline-heading" data-i18n="timeline.title">Solapamiento de sesiones</h2>
+                    <div class="read" data-read></div>
+                    <div id="forex-timeline-scroll">
+                        <div class="tl" id="forex-timeline" role="slider" tabindex="0" data-i18n-aria-label="timeline.slider" aria-label="Recorrer el día" aria-valuemin="0" aria-valuemax="1439" aria-valuenow="0">
+                            <div class="chart" id="forex-timeline-svg"></div>
+                        </div>
+                    </div>
+                    <div class="key" id="forex-timeline-legend"></div>
+                </div>
+                <div class="fx2">
+                    <div id="killzones"></div>
+                    <div class="ses">
+                        <div class="sec"><h2 id="forex-heading" data-i18n="forex.title">Sesiones</h2></div>
+                        <ul class="rows" id="forex-grid" aria-labelledby="forex-heading"></ul>
+                    </div>
+                </div>
+            </section>
+
+            <section id="sec-cripto" data-tab="cripto" data-s="cripto" aria-labelledby="crypto-heading">
+                <h2 class="vh" id="crypto-heading" data-i18n="crypto.title">Cripto</h2>
+                <div id="crypto-grid"></div>
+                <div id="crypto-clocks"></div>
+                <ul class="rows" id="crypto-events"></ul>
+            </section>
+
+            <section id="sec-acciones" data-tab="acciones" data-s="acciones" aria-labelledby="stocks-heading">
+                <h2 class="vh" id="stocks-heading" data-i18n="stocks.title">Bolsa de EE. UU.</h2>
+                <ul id="stocks-grid"></ul>
+                <div id="stocks-closures"></div>
+            </section>
+
+            <section id="news-section" data-tab="noticias" data-s="noticias" aria-labelledby="news-heading">
+                <div class="ag">
+                    <div class="sec"><h2 id="news-heading" data-i18n="news.title">Noticias</h2><button type="button" class="lnk" id="news-filtro" aria-haspopup="dialog"></button></div>
+                    <div class="px nsel"><div class="seg full" id="news-dias" role="group"></div></div>
+                    <div id="news-live"></div>
+                    <p class="note px" id="news-fuentes"></p>
+                </div>
+                <div class="gu">
+                    <div class="sec"><h2 id="news-guide-title" data-i18n="news.guide">Guía de eventos clave</h2></div>
+                    <ul class="rows" id="news-grid" aria-labelledby="news-guide-title"></ul>
+                    <p class="note px news-disclaimer" data-i18n="news.disclaimer"></p>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Un dato de Noticias -->
+    <div id="news-modal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="news-modal-title" tabindex="-1">
+        <div class="sh-h"><h2 id="news-modal-title"></h2><button type="button" class="ib" data-cerrar data-i18n-aria-label="ui.close" aria-label="Cerrar"><i data-ic="x"></i></button></div>
+        <div class="sh-b" id="news-modal-cuerpo"></div>
+    </div>
+
+    <!-- Filtros de Noticias -->
+    <div id="news-filtro-modal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="news-filtro-title" tabindex="-1">
+        <div class="sh-h"><h2 id="news-filtro-title" data-i18n="news.f.title">Filtros</h2><button type="button" class="ib" data-cerrar data-i18n-aria-label="ui.close" aria-label="Cerrar"><i data-ic="x"></i></button></div>
+        <div class="sh-b" id="news-filtro-cuerpo"></div>
+    </div>
+
+    <!-- Zona horaria -->
+    <div id="tz-modal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="tz-modal-title" tabindex="-1">
+        <div class="sh-h"><h2 id="tz-modal-title" data-i18n="tz_picker.title">Zona horaria</h2><button type="button" class="ib" id="tz-modal-close" data-cerrar data-i18n-aria-label="ui.close" aria-label="Cerrar"><i data-ic="x"></i></button></div>
+        <div class="sh-b">
+            <label class="fld busca"><span data-i18n="tz_picker.search">Buscar ciudad</span><div class="in"><input type="text" inputmode="search" enterkeyhint="search" id="tz-search" autocomplete="off" spellcheck="false" data-i18n-placeholder="tz_picker.search_placeholder" placeholder="Madrid, Tokio…"></div></label>
+            <p class="note px hidden" id="tz-dif" role="status"></p>
+            <button type="button" class="pw" id="tz-reset"></button>
+            <div id="tz-list"></div>
+        </div>
+    </div>
+
+    <!-- Notificaciones -->
+    <div id="notif-modal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="notif-modal-title" tabindex="-1">
+        <div class="sh-h"><h2 id="notif-modal-title" data-i18n="notifs.title">Notificaciones</h2><button type="button" class="ib" id="notif-modal-close" data-cerrar data-i18n-aria-label="ui.close" aria-label="Cerrar"><i data-ic="x"></i></button></div>
+        <div class="sh-b">
+            <div id="notif-blocked"></div>
+            <label class="pw general"><span class="n"><span data-i18n="notifs.master">Avisos de mercado</span><small id="notif-permission-status" role="status"></small></span><input type="checkbox" class="vh" id="notif-master-toggle"><span class="sw"></span></label>
+            <div class="shg"><span data-i18n="notifs.macro_title">Noticias</span><small data-i18n="notifs.macro_hint">5 min antes</small></div>
+            <label class="pw" data-aviso="fomc"><span class="n"><span data-i18n="notifs.preset.fomc">FOMC</span><small></small></span><time></time><input type="checkbox" class="vh" data-preset="fomc"><span class="sw"></span></label>
+            <label class="pw" data-aviso="nfp"><span class="n"><span data-i18n="notifs.preset.nfp">Nóminas (NFP)</span><small></small></span><time></time><input type="checkbox" class="vh" data-preset="nfp"><span class="sw"></span></label>
+            <label class="pw" data-aviso="cpi"><span class="n"><span data-i18n="notifs.preset.cpi">IPC (CPI)</span><small></small></span><time></time><input type="checkbox" class="vh" data-preset="cpi"><span class="sw"></span></label>
+            <label class="pw" data-aviso="cme"><span class="n"><span data-i18n="notifs.preset.cme">Vencimiento de CME</span><small></small></span><time></time><input type="checkbox" class="vh" data-preset="cme"><span class="sw"></span></label>
+            <div class="shg"><span data-i18n="notifs.day_title">A lo largo del día</span><small data-i18n="notifs.day_hint">al empezar</small></div>
+            <div id="notif-custom-list">
+                <label class="pw" data-aviso="kzLondon" data-orden="0"><time></time><span class="n" data-i18n="notifs.preset.kzLondon">Killzone Londres (apertura)</span><input type="checkbox" class="vh" data-preset="kzLondon"><span class="sw"></span></label>
+                <label class="pw" data-aviso="openLondon" data-orden="1"><time></time><span class="n" data-i18n="notifs.preset.openLondon">Abre Londres</span><input type="checkbox" class="vh" data-preset="openLondon"><span class="sw"></span></label>
+                <label class="pw" data-aviso="kzNy" data-orden="2"><time></time><span class="n" data-i18n="notifs.preset.kzNy">Killzone Nueva York (AM)</span><input type="checkbox" class="vh" data-preset="kzNy"><span class="sw"></span></label>
+                <label class="pw" data-aviso="openNY" data-orden="3"><time></time><span class="n" data-i18n="notifs.preset.openNY">Abre Nueva York</span><input type="checkbox" class="vh" data-preset="openNY"><span class="sw"></span></label>
+                <label class="pw" data-aviso="goldenHour" data-orden="4"><time></time><span class="n" data-i18n="notifs.preset.goldenHour">Golden hour de cripto</span><input type="checkbox" class="vh" data-preset="goldenHour"><span class="sw"></span></label>
+                <label class="pw" data-aviso="openNasdaq" data-orden="5"><time></time><span class="n" data-i18n="notifs.preset.openNasdaq">Abre NASDAQ</span><input type="checkbox" class="vh" data-preset="openNasdaq"><span class="sw"></span></label>
+                <label class="pw" data-aviso="silverBullet" data-orden="6"><time></time><span class="n"><span data-i18n="notifs.preset.silverBullet">Silver Bullet</span><small data-field="sb-also"></small></span><input type="checkbox" class="vh" data-preset="silverBullet"><span class="sw"></span></label>
+                <label class="pw" data-aviso="kzNyPm" data-orden="8"><time></time><span class="n" data-i18n="notifs.preset.kzNyPm">Killzone Nueva York (tarde)</span><input type="checkbox" class="vh" data-preset="kzNyPm"><span class="sw"></span></label>
+                <label class="pw" data-aviso="kzLondonClose" data-orden="7"><time></time><span class="n" data-i18n="notifs.preset.kzLondonClose">Killzone Cierre de Londres</span><input type="checkbox" class="vh" data-preset="kzLondonClose"><span class="sw"></span></label>
+                <label class="pw" data-aviso="openSydney" data-orden="9"><time></time><span class="n" data-i18n="notifs.preset.openSydney">Abre Sídney</span><input type="checkbox" class="vh" data-preset="openSydney"><span class="sw"></span></label>
+                <label class="pw" data-aviso="openTokyo" data-orden="10"><time></time><span class="n" data-i18n="notifs.preset.openTokyo">Abre Tokio</span><input type="checkbox" class="vh" data-preset="openTokyo"><span class="sw"></span></label>
+                <label class="pw" data-aviso="kzAsia" data-orden="11"><time></time><span class="n" data-i18n="notifs.preset.kzAsia">Killzone Asia</span><input type="checkbox" class="vh" data-preset="kzAsia"><span class="sw"></span></label>
+                <div class="nowline" id="notif-now-line"><span></span></div>
+            </div>
+        </div>
+        <div class="sh-f"><button type="button" class="btn" id="notif-add-alarm"><i data-ic="plus"></i><span data-i18n="notifs.add">Añadir alarma</span></button></div>
+    </div>
+
+    <!-- Alarma propia -->
+    <div id="alarm-modal" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="notif-form-title" tabindex="-1">
+        <div class="sh-h"><h2 id="notif-form-title"></h2><button type="button" class="ib" data-cerrar data-i18n-aria-label="ui.close" aria-label="Cerrar"><i data-ic="x"></i></button></div>
+        <form class="sh-b" id="notif-add-form" novalidate>
+            <div class="frm">
+                <label class="fld"><span data-i18n="notifs.form.time">Hora</span><div class="in"><input type="time" id="notif-new-time" aria-describedby="notif-time-error"></div></label>
+                <p class="err full hidden" id="notif-time-error" role="alert" data-i18n="notifs.form.time_error"></p>
+                <label class="fld full"><span data-i18n="notifs.form.message">Mensaje</span><div class="in"><input type="text" id="notif-new-message" maxlength="80" autocomplete="off" data-i18n-placeholder="notifs.form.message_placeholder"></div></label>
+                <div class="fld full"><span id="notif-days-label" data-i18n="notifs.form.days">Días</span>
+                    <div class="dias" role="group" aria-labelledby="notif-days-label">
+                        <label class="notif-day"><input type="checkbox" class="vh" value="1" data-i18n-aria-label="notifs.day_long.1" aria-label="Lunes"><span aria-hidden="true" data-i18n="notifs.day_short.1">L</span></label>
+                        <label class="notif-day"><input type="checkbox" class="vh" value="2" data-i18n-aria-label="notifs.day_long.2" aria-label="Martes"><span aria-hidden="true" data-i18n="notifs.day_short.2">M</span></label>
+                        <label class="notif-day"><input type="checkbox" class="vh" value="3" data-i18n-aria-label="notifs.day_long.3" aria-label="Miércoles"><span aria-hidden="true" data-i18n="notifs.day_short.3">X</span></label>
+                        <label class="notif-day"><input type="checkbox" class="vh" value="4" data-i18n-aria-label="notifs.day_long.4" aria-label="Jueves"><span aria-hidden="true" data-i18n="notifs.day_short.4">J</span></label>
+                        <label class="notif-day"><input type="checkbox" class="vh" value="5" data-i18n-aria-label="notifs.day_long.5" aria-label="Viernes"><span aria-hidden="true" data-i18n="notifs.day_short.5">V</span></label>
+                        <label class="notif-day"><input type="checkbox" class="vh" value="6" data-i18n-aria-label="notifs.day_long.6" aria-label="Sábado"><span aria-hidden="true" data-i18n="notifs.day_short.6">S</span></label>
+                        <label class="notif-day"><input type="checkbox" class="vh" value="0" data-i18n-aria-label="notifs.day_long.0" aria-label="Domingo"><span aria-hidden="true" data-i18n="notifs.day_short.0">D</span></label>
+                    </div>
+                </div>
+                <p class="note full" id="notif-form-note" aria-live="polite"></p>
+            </div>
+        </form>
+        <div class="sh-f"><button type="button" class="btn" id="notif-cancel-add" data-i18n="notifs.form.cancel">Cancelar</button><button type="submit" class="btn pri" id="notif-confirm-add" form="notif-add-form" data-i18n="notifs.form.save">Guardar</button></div>
+    </div>
+
+    <script src="suite/iconos.js?v=3.1.0"></script>
+    <script src="suite/graficos.js?v=3.1.0"></script>
+    <script src="suite/suite.js?v=3.1.0"></script>
+    <script src="tz-utils.js?v=3.1.0"></script>
+    <script src="noticias.js?v=3.1.0"></script>
+    <script src="app.js?v=3.1.0"></script>
+    <script src="../web.js"></script>
+</body>
+</html>

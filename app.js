@@ -1359,12 +1359,38 @@ function pintarFecha() {
     if (t) t.textContent = Suite.fmt.fecha(k, { anio: k.slice(0, 4) !== hoy.slice(0, 4) });
     if (sig) sig.disabled = k >= hoy;
     if (b) b.classList.toggle('hidden', k === hoy);
+    // Con la hoja de registro abierta, su título dice siempre el día en que se va a guardar
+    if (Suite.hoja.abierta() === 'hoja-op' && !$id('op-form').classList.contains('hidden')) tituloRegistro();
 }
 let __fechaBuena = '';
+// El día elegido dura lo que la visita: ir a Sesión y volver, o recargar, lo conserva. Con otra cuenta, o tras seis horas sin Jornada, se abre en hoy.
+// Va en sessionStorage, que la limpieza al entrar en la cuenta no toca. Estar en hoy no se guarda: así, al cambiar el día, hoy sigue siendo hoy.
+const VISITA_MS = 6 * 3600000;
+let __diaElegido = false;
+function recordarDia() {
+    try {
+        if (__diaElegido) sessionStorage.setItem(DATE_STORAGE_KEY, JSON.stringify({ dia: __fechaBuena, uid: __uidVista || '', t: Date.now() }));
+        else sessionStorage.removeItem(DATE_STORAGE_KEY);
+    } catch (e) { /* ignore */ }
+}
+function diaDeLaVisita() {
+    try {
+        const v = JSON.parse(sessionStorage.getItem(DATE_STORAGE_KEY)), pasa = v ? Math.abs(Date.now() - v.t) : VISITA_MS;     // el reloj puede haberse atrasado
+        return v && /^\d{4}-\d\d-\d\d$/.test(v.dia) && v.uid === (__uidAlCargar || '') && pasa < VISITA_MS ? v.dia : '';
+    } catch (e) { return ''; }
+}
+function volverAHoy() {
+    datePicker.value = __fechaBuena = hoyKey();
+    __diaElegido = false;
+    recordarDia();
+    __mes = __fechaBuena.slice(0, 7);
+    pintarFecha();
+}
 function alCambiarFecha() {
     if (!datePicker.value) datePicker.value = __fechaBuena || hoyKey();      // borrar la fecha en el selector no deja el día en blanco
     const k = __fechaBuena = datePicker.value;
-    try { localStorage.setItem(DATE_STORAGE_KEY, k); } catch (e) { /* ignore */ }
+    __diaElegido = k !== hoyKey();
+    recordarDia();
     Suite.toast.quitar();                                                     // «Deshacer» era de otro día
     __filaAbierta = null;
     __listExpanded = { tp: false, sl: false };
@@ -1379,6 +1405,17 @@ function alCambiarFecha() {
 }
 
 const TITULOS = { operar: 'Día', mes: 'Mes', stats: 'Estadísticas', capital: 'Capital' };
+// Al volver a una página que ya no estaba en memoria, el navegador puede reponer el valor antiguo del selector sin lanzar change: la cabecera
+// diría un día y se guardaría en otro. autocomplete="off" lo evita; si aun así pasa, manda el día que se ve.
+window.addEventListener('pageshow', () => {
+    if (!__fechaBuena || datePicker.value === __fechaBuena) return;
+    const elegido = __diaElegido;
+    datePicker.value = __fechaBuena;
+    alCambiarFecha();
+    __diaElegido = elegido;
+    recordarDia();
+});
+
 let __consola = null;
 function switchJornadaTab(name) {
     if (!TITULOS[name]) name = 'operar';
@@ -1577,11 +1614,14 @@ function pintarLectura(input) {
     f.appendChild(p);
 }
 
+function tituloRegistro() {
+    const k = datePicker.value;
+    $id('op-titulo').innerHTML = 'Registrar operación' + (k === hoyKey() ? '' : ` <small>${Suite.fmt.fecha(k, { dia: 0 })}</small>`);
+}
 // Abre el alta en el día que se está viendo
 function abrirRegistro({ volver = false, detalles = false } = {}) {
     if (isAnyRowEditorOpen() || Suite.hoja.abierta() === 'hoja-op') return;
-    const k = datePicker.value;
-    $id('op-titulo').innerHTML = 'Registrar operación' + (k === hoyKey() ? '' : ` <small>${Suite.fmt.fecha(k, { dia: 0 })}</small>`);
+    tituloRegistro();
     modoHoja(false);
     pintarRecientes();
     applyValidationErrors($id('op-form'), {});
@@ -2084,7 +2124,6 @@ async function cerrarSesion() {
 // El usuario cerró la sesión (aquí o en otra pestaña): nada de esa cuenta queda en memoria ni a la vista.
 // Lo guardado en el teléfono lo borra Cierre; lo anotado sin sesión vive en Pendientes y se vuelve a ver.
 function olvidarCuenta() {
-    const hoy = hoyKey();
     __uidVista = '';
     Cierre.limpiar();
     if (window.BybitUI) BybitUI.olvidar();
@@ -2100,9 +2139,7 @@ function olvidarCuenta() {
     capitalConfig = { initial: 0, withdrawals: [], deposits: [] };
     currentData = { tps: [], sls: [] };
     document.querySelectorAll('#hoja-op input, #hoja-op textarea, #op-rapido input, #hoja-mov input:not([type=date])').forEach(c => { c.value = ''; });
-    datePicker.value = __fechaBuena = hoy;
-    __mes = hoy.slice(0, 7);
-    pintarFecha();
+    volverAHoy();
     Pendientes.fechas('').forEach(refrescarDia);
     refrescarCapital();
     loadData();
@@ -2140,6 +2177,7 @@ function alCambiarSesion() {
     // Se cerró sin que Firebase estuviera cargado y ahora la recupera: se cierra también en Firebase
     if (nuevo && !Cierre.alEntrar(nuevo, alCambiarSesion.previo === undefined)) { __uidVista = nuevo; window.signOutUser().catch(() => {}); return; }
     alCambiarSesion.previo = nuevo;
+    const otraCuenta = !!nuevo && !!__uidVista && __uidVista !== nuevo;
     if (nuevo) __uidVista = nuevo;
     else {
         Cierre.sinSesion();
@@ -2147,6 +2185,7 @@ function alCambiarSesion() {
     }
     if (nuevo === previo) { updateAuthUI(); return; }
     Suite.toast.quitar();
+    if (otraCuenta) volverAHoy(); else recordarDia();
     cleanupJournalCollectionListener();
     clearTimeout(__reintento);
     // La nube manda: se borra lo local para que una copia vieja no resucite lo que se borró en otro equipo.
@@ -2442,11 +2481,19 @@ document.addEventListener('click', (e) => {
     // Venir de otra página con #registrar anota siempre en el día de hoy
     const destino = location.hash;
     if (destino === '#registrar' || destino === '#mes' || destino === '#bybit') history.replaceState(history.state, '', location.pathname + location.search);
-    let k = hoy;
-    try { if (destino !== '#registrar') k = localStorage.getItem(DATE_STORAGE_KEY) || hoy; else localStorage.setItem(DATE_STORAGE_KEY, hoy); } catch (e) { /* ignore */ }
-    datePicker.value = k;
+    // La versión anterior lo guardaba en localStorage, sin caducidad: solo vale si es ella la que se acaba de recargar para dar paso a esta
+    let anterior = '';
+    try {
+        const nav = performance.getEntriesByType('navigation')[0];
+        if (nav && nav.type === 'reload') anterior = localStorage.getItem(DATE_STORAGE_KEY) || '';
+        localStorage.removeItem(DATE_STORAGE_KEY);
+    } catch (e) { /* ignore */ }
+    datePicker.value = destino !== '#registrar' && (diaDeLaVisita() || anterior) || hoy;
     if (!datePicker.value) datePicker.value = hoy;
     __fechaBuena = datePicker.value;
+    __diaElegido = __fechaBuena !== hoy;
+    recordarDia();
+    window.addEventListener('pagehide', recordarDia);
     __mes = Suite.esEscritorio() ? __fechaBuena.slice(0, 7) : hoy.slice(0, 7);
     const resumen = Suite.leerJSON(RESUMEN_KEY);
     __cacheFiable = !!(resumen && resumen.uid && resumen.uid === __uidAlCargar);
