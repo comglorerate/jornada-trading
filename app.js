@@ -365,7 +365,9 @@ function programarReintento() {
 // Botón "Reintentar"
 function reintentar() {
     if (!window._firebase) {
-        if (navigator.onLine) recargarCuandoSePueda(); else showToast('Sigue sin conexión.');
+        if (!navigator.onLine) { showToast('Sigue sin conexión.'); return; }
+        if (aMedioEscribir()) showToast('Hay una operación a medio escribir. Guárdala o bórrala y se conecta sola.', 'info', 6000);
+        recargarCuandoSePueda(true);
         return;
     }
     if (!navigator.onLine) { showToast('Sigue sin conexión.'); return; }
@@ -375,14 +377,20 @@ function reintentar() {
     resyncFromFirestore('reintentar');
 }
 
-// Recarga sin perder lo que se está escribiendo
-function recargarCuandoSePueda() {
-    if (recargarCuandoSePueda.ya) return;
-    recargarCuandoSePueda.ya = true;
+// Recarga sin perder lo que se está escribiendo. Una versión nueva espera también a los detalles sueltos;
+// para reconectar solo esperan activo, monto y nota: un Long olvidado no puede dejar la app sin conexión.
+const aMedioEscribir = () => ['op-asset', 'op-input', 'op-notes'].map($id).some(c => c && c.value);
+let __recarga = null;                      // la espera en marcha: {reconectar, reloj, cola}
+function recargarCuandoSePueda(reconectar = false) {
+    const r = __recarga || (__recarga = { reconectar: false, reloj: 0, cola: false });
+    if (reconectar) r.reconectar = true;   // aunque ya se esperara por una versión nueva
+    const preparando = () => aMedioEscribir() || !(r.reconectar && !window._firebase) && detallesPuestos().length > 0;
     const mira = () => {
-        const campos = ['op-asset', 'op-input', 'op-notes'].map($id);
-        if (campos.some(c => c && c.value)) { setTimeout(mira, 4000); return; }
-        Suite.cuandoLibre(() => location.reload());
+        clearTimeout(r.reloj);
+        if (r.cola) return;                // ya espera a que se cierre la hoja
+        if (preparando()) { r.reloj = setTimeout(mira, 4000); return; }
+        r.cola = true;
+        Suite.cuandoLibre(() => { r.cola = false; if (preparando()) r.reloj = setTimeout(mira, 4000); else location.reload(); });      // pudo escribirse con la hoja ya abierta
     };
     mira();
 }
@@ -1598,6 +1606,7 @@ function ponerLado(caja, v) {
     const i = caja.querySelector('input');
     if (i) i.value = v;
     caja.querySelectorAll('[data-lado]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lado === v)));
+    if (i && i.id === 'op-side') pintarDetalles();
 }
 
 // "1,500" se lee como 1.5: se dice debajo del campo antes de guardar
@@ -1614,23 +1623,37 @@ function pintarLectura(input) {
     f.appendChild(p);
 }
 
+// Desde Día, con hoy a la vista, sobra decirlo. Si se abre desde otra parte, el título dice siempre en qué día se va a guardar
+let __registroFuera = false;
 function tituloRegistro() {
-    const k = datePicker.value;
-    $id('op-titulo').innerHTML = 'Registrar operación' + (k === hoyKey() ? '' : ` <small>${Suite.fmt.fecha(k, { dia: 0 })}</small>`);
+    const k = datePicker.value, hoy = k === hoyKey(), f = Suite.fmt.fecha(k, { dia: 0 });
+    $id('op-titulo').innerHTML = 'Registrar operación' + (hoy && !__registroFuera ? '' : ` <small>${hoy ? 'Hoy, ' : ''}${f}</small>`);
+}
+// Los detalles puestos se guardan con la siguiente operación: los botones que los abren dicen cuáles hay
+function detallesPuestos() {
+    const v = id => $id(id).value.trim(), lado = v('op-side'), n = Array.from($id('op-details-panel').querySelectorAll('.target-input')).filter(t => t.value.trim()).length;
+    return [lado && (lado === 'LONG' ? 'Long' : 'Short'), v('op-leverage') && v('op-leverage') + 'x', v('op-entry') && 'entrada', v('op-sl-price') && 'stop', n && (n > 1 ? n + ' targets' : 'target'), v('op-notes') && 'nota'].filter(Boolean);
+}
+function pintarDetalles() {
+    const l = detallesPuestos().join(', '), fila = document.querySelector('#op-rapido [data-registrar-op]'), hoja = document.querySelector('[data-details-toggle="op"]');
+    if (fila) { fila.firstChild.textContent = l ? 'Detalles: ' + l : 'Detalles'; fila.title = l; }
+    if (hoja) hoja.firstChild.data = l ? 'Detalles: ' + l : 'Detalles (opcional)';
 }
 // Abre el alta en el día que se está viendo
 function abrirRegistro({ volver = false, detalles = false } = {}) {
     if (isAnyRowEditorOpen() || Suite.hoja.abierta() === 'hoja-op') return;
+    __registroFuera = volver || (!Suite.esEscritorio() && document.body.dataset.tab !== 'operar');
     tituloRegistro();
     modoHoja(false);
     pintarRecientes();
     applyValidationErrors($id('op-form'), {});
     const cerrado = $id('op-details-panel').classList.contains('hidden');
-    if (detalles && cerrado) toggleAddDetails('op', false);
-    return Suite.hoja.abrir('hoja-op', { foco: detalles ? '#op-leverage' : '#op-asset', alCerrar: v => {
+    pintarDetalles();
+    if (cerrado && (detalles || detallesPuestos().length)) toggleAddDetails('op', false);     // lo que quedó de una cancelada, a la vista
+    return Promise.resolve(Suite.hoja.abrir('hoja-op', { foco: detalles ? '#op-leverage' : '#op-asset', alCerrar: v => {
         // Se entró desde el [+] de otra página: al cancelar se vuelve a ella
         if (volver && v !== 'guardada' && Suite.nav.n() > 0) history.back();
-    } });
+    } })).then(() => { const cuerpo = document.querySelector('#hoja-op .sh-b'); if (cuerpo) cuerpo.scrollTop = 0; });      // activo y monto, siempre a la vista
 }
 function modoHoja(editar) {
     $id('op-form').classList.toggle('hidden', editar);
@@ -1652,9 +1675,11 @@ function pintarRecientes() {
     $id('op-recientes').innerHTML = activos.map(a => `<button type="button" data-reciente="${escapeHtml(a)}">${escapeHtml(a)}</button>`).join('');
 }
 
-let __anotando = false;                    // un doble toque no anota dos veces
+let __anotando = false, __anotadaEn = 0;   // un doble toque no anota dos veces
 async function addEntry(type) {
     if ((type !== 'tp' && type !== 'sl') || __anotando) return;
+    // La segunda pulsación de un doble clic encuentra el alta recién vaciada: no es un error. Con algo escrito es otra operación
+    if (Math.abs(Date.now() - __anotadaEn) < 500 && !$id('op-input').value && !$id('op-asset').value) return;
     __anotando = true;
     try { await anotar(type); } finally { __anotando = false; }
 }
@@ -1685,6 +1710,7 @@ async function anotar(type) {
     if (!aplicarCambios(fecha, [{ tipo: type, acc: 'add', id: entry.id, e: entry }])) return;   // el formulario se queda como está
 
     limpiarAlta();
+    __anotadaEn = Date.now();
     if (enHoja()) Suite.hoja.cerrar('guardada', 'hoja-op');
     else { const espejo = document.querySelector('[data-op-mirror="op-asset"]'); if (espejo) espejo.focus(); }
     saveData(fecha);
@@ -1744,6 +1770,7 @@ function clearAddDetailsPanel(type) {
     panel.querySelectorAll('.lee').forEach(x => x.remove());
     panel.querySelectorAll('[data-target-slot]').forEach((slot, i) => { if (i) slot.remove(); else slot.querySelector('input').value = ''; });
     if (!panel.classList.contains('hidden')) toggleAddDetails(type, false);
+    pintarDetalles();
 }
 
 // Añade un hueco de target al final (sin límite)
@@ -2139,6 +2166,7 @@ function olvidarCuenta() {
     capitalConfig = { initial: 0, withdrawals: [], deposits: [] };
     currentData = { tps: [], sls: [] };
     document.querySelectorAll('#hoja-op input, #hoja-op textarea, #op-rapido input, #hoja-mov input:not([type=date])').forEach(c => { c.value = ''; });
+    limpiarAlta();                        // también el lado marcado, los targets añadidos y el panel abierto
     volverAHoy();
     Pendientes.fechas('').forEach(refrescarDia);
     refrescarCapital();
@@ -2369,7 +2397,7 @@ Cierre.vigila(uidActual);
 window.addEventListener('pageshow', (e) => { if (e.persisted) resyncFromFirestore('pageshow-bfcache'); });
 window.addEventListener('online', () => {
     pintarSync();
-    if (!window._firebase) { recargarCuandoSePueda(); return; }                 // Firebase no llegó a cargar: hace falta recargar
+    if (!window._firebase) { recargarCuandoSePueda(true); return; }                 // Firebase no llegó a cargar: hace falta recargar
     __lastForegroundSync = 0;
     resyncFromFirestore('online');
 });
@@ -2392,7 +2420,7 @@ if ('serviceWorker' in navigator) {
         }).catch((err) => { console.warn('Service Worker registration failed:', err); });
         // Versión nueva: se recarga cuando no haya nada a medio escribir. En la primera visita no hace falta.
         let ya = primera;
-        navigator.serviceWorker.addEventListener('controllerchange', () => { if (ya) { ya = false; return; } setTimeout(recargarCuandoSePueda, 300); });
+        navigator.serviceWorker.addEventListener('controllerchange', () => { if (ya) { ya = false; return; } setTimeout(() => recargarCuandoSePueda(), 300); });
     });
 }
 
@@ -2437,6 +2465,7 @@ document.addEventListener('input', (e) => {
     }
     if (t.getAttribute('inputmode') === 'decimal') pintarLectura(t);
     if (t.id === 'op-asset' || t.id === 'op-input' || t.dataset.opMirror) reflejar(t);
+    if (t.closest('#op-details-panel')) pintarDetalles();
 });
 document.addEventListener('keydown', (e) => {
     const t = e.target, d = t && t.dataset;
@@ -2478,17 +2507,17 @@ document.addEventListener('click', (e) => {
 // ==================== ARRANQUE ====================
 (function arrancar() {
     const hoy = hoyKey();
-    // Venir de otra página con #registrar anota siempre en el día de hoy
-    const destino = location.hash;
-    if (destino === '#registrar' || destino === '#mes' || destino === '#bybit') history.replaceState(history.state, '', location.pathname + location.search);
+    // Venir de otra página con #registrar anota siempre en el día de hoy; «Neto de hoy», en el inicio de la app, abre hoy (#hoy)
+    const destino = location.hash, enHoy = destino === '#registrar' || destino === '#hoy';
+    if (enHoy || destino === '#mes' || destino === '#bybit') history.replaceState(history.state, '', location.pathname + location.search);
     // La versión anterior lo guardaba en localStorage, sin caducidad: solo vale si es ella la que se acaba de recargar para dar paso a esta
     let anterior = '';
     try {
         const nav = performance.getEntriesByType('navigation')[0];
-        if (nav && nav.type === 'reload') anterior = localStorage.getItem(DATE_STORAGE_KEY) || '';
+        if (nav && nav.type === 'reload' && !Suite.enApp) anterior = localStorage.getItem(DATE_STORAGE_KEY) || '';
         localStorage.removeItem(DATE_STORAGE_KEY);
     } catch (e) { /* ignore */ }
-    datePicker.value = destino !== '#registrar' && (diaDeLaVisita() || anterior) || hoy;
+    datePicker.value = !enHoy && (diaDeLaVisita() || anterior) || hoy;
     if (!datePicker.value) datePicker.value = hoy;
     __fechaBuena = datePicker.value;
     __diaElegido = __fechaBuena !== hoy;
