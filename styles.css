@@ -311,6 +311,17 @@ body:not([data-tab=operar]) .aviso-nueva{display:none}
 .bybit button.opb:focus-visible { outline-offset: -3px; }
 .bybit .opb .btn { flex: none; }
 .bybit .shg, #bybit-caja .shg { scroll-margin-top: 60px; }
+/* ── Bybit: cuándo se miró. Siempre una línea, del mismo alto: al cambiar el texto no se mueve nada ── */
+.bb-l { display: flex; align-items: center; gap: 8px; width: 100%; height: 44px; padding: 0 16px; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: none; color: var(--mute); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.bb-l.hidden { display: none; }
+.bb-l > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ctl); }
+.bb-l > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bb-l[data-e="bien"] > i { background: var(--up); }
+.bb-l[data-e="mal"] { color: var(--soft); }
+.bb-l[data-e="mal"] > i { background: var(--down); }
+.bb-l[data-e="busca"] > i { background: var(--now); }
+.bb-l:active { background: var(--panel); }
+.bb-l:focus-visible { outline-offset: -3px; }
 .abiertas .grp .edad { font-size: 13px; font-weight: 400; color: var(--mute); }
 .abiertas:not(:empty) { border-bottom: 1px solid var(--line2); }
 #kpi-inicial-bybit { display: block; margin: 0; font-size: 13px; color: var(--mute); }
