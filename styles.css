@@ -328,3 +328,50 @@ body:not([data-tab=operar]) .aviso-nueva{display:none}
 #kpi-inicial-bybit:empty { display: none; }
 #borrar-bybit { margin-top: 12px; }
 .det .acts { flex-wrap: wrap; }
+
+/* ── el trade en vivo: lo común con la portada de la app ── */
+.pt { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--mute); white-space: nowrap; }
+.pt > i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--up); }
+.pt[data-e="busca"] > i { background: var(--now); }
+.pt[data-e="lento"] > i { background: var(--ctl); }
+.pt[data-e="parado"] > i { background: var(--down); }
+.pt[data-e="vivo"] { color: var(--ink); }
+.pt.late > i { animation: vivo-late .9s ease-out; }
+@keyframes vivo-late { 35% { opacity: .35; } }
+.pe { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; font-size: 14px; line-height: 19px; color: var(--soft); white-space: nowrap; }
+.pe span { display: flex; align-items: center; gap: 6px; }
+.pe b { font-weight: 600; color: var(--ink); }
+.pe i { width: 2px; height: 13px; background: var(--ink); }
+.pe .p, .pe .p b { color: var(--now); }
+.pe .p i { background: var(--mark); }
+/* la pista: a la izquierda el stop, a la derecha el target. Ámbar es «ahora», como en Sesiones */
+.pista { position: relative; height: 19px; margin: 5px 0 7px; }
+.pista > div { position: absolute; }
+.pista .via { left: 0; right: 0; top: 4px; height: 12px; background: var(--bar); border: 1px solid var(--ctl); }
+.pista .va { top: 5px; height: 10px; transition: left .35s, width .35s; }
+.pista .va.g { background: var(--up); }
+.pista .va.p { background: var(--down); }
+.pista .en { top: 1px; height: 18px; width: 2px; background: var(--ink); margin-left: -1px; }
+.pista .ah { top: 0; height: 19px; width: 2px; background: var(--mark); margin-left: -1px; box-shadow: -2px 0 0 var(--bg), 2px 0 0 var(--bg); transition: left .35s; }
+.ext { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; line-height: 1.35; color: var(--soft); }
+.ext b { font-weight: 600; color: var(--ink); }
+.ext > div:last-child { text-align: right; }
+.ext small { display: block; min-height: 17.55px; font-size: 13px; color: var(--mute); }
+.hueco { height: 7px; }
+.quieto :is(.num, .amt, .pnl, dd, .pe .p, .pe b) { color: var(--mute) !important; }
+.quieto .pe i, .quieto .pista .va, .quieto .pista .ah { background: var(--ctl) !important; }
+@media (prefers-reduced-motion: reduce) { .pt.late > i { animation: none; } .pista > div { transition: none !important; } }
+
+.abiertas .pt { max-width: 100%; }
+.viva.open .pista .ah { box-shadow: -2px 0 0 var(--panel), 2px 0 0 var(--panel); }
+.viva .pe { margin-top: 2px; }
+.viva .cta { margin: 12px 0 0; border-top: 1px solid var(--line); }
+.viva .cta > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; min-height: 34px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 15px; color: var(--soft); }
+.viva .cta dd { font-weight: 500; color: var(--ink); white-space: nowrap; }
+.viva .cta small { margin-left: 5px; font-size: 13px; color: var(--mute); }
+.viva .cta .sum { margin-top: -1px; border-top: 1px solid var(--line2); border-bottom: 0; }
+.viva .cta .sum :is(dt, dd) { font-weight: 600; color: var(--ink); }
+.viva .cta .sum dd .up { color: var(--up); }
+.viva .cta .sum dd .down { color: var(--down); }
+.viva .kv { margin-top: 8px; }
+@media (max-width: 379px) { .ext, .pe { font-size: 13.5px; } .abiertas .grp .pt { white-space: normal; text-align: right; line-height: 1.25; } }
