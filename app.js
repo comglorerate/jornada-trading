@@ -1145,10 +1145,11 @@ function escribirResumen() {
     const k = hoyKey(), r8 = v => Math.round(v * 1e8) / 1e8, d = __lastJournalsCache[k] || { tps: [], sls: [] }, por = computeStats(__lastJournalsCache).perDay, dias = {};
     Object.keys(por).forEach(x => { if (x.startsWith(k.slice(0, 7))) dias[x.slice(8)] = r8(por[x]); });
     try {
-        localStorage.setItem(RESUMEN_KEY, JSON.stringify({ v: 1, uid, at: Date.now(), mode: modo(), hoy: { k, tp: d.tps.length, sl: d.sls.length, neto: r8(por[k] || 0) }, capital: r8(getCapitalSnapshot().capital), mes: { k: k.slice(0, 7), dias }, ...(__huboLectura ? {} : { duda: 1 }) }));
+        localStorage.setItem(RESUMEN_KEY, JSON.stringify({ v: 1, uid, at: Date.now(), mode: modo(), hoy: { k, tp: d.tps.length, sl: d.sls.length, neto: r8(por[k] || 0), mov: ResumenHoy.mov({ deposits: getDeposits(), withdrawals: getWithdrawals() }, k) }, capital: r8(getCapitalSnapshot().capital), mes: { k: k.slice(0, 7), dias }, ...(__huboLectura ? {} : { duda: 1 }) }));
     } catch (e) { /* sin espacio */ }
+    ResumenHoy.avisa();
 }
-function borrarResumen() { try { localStorage.removeItem(RESUMEN_KEY); } catch (e) { /* ignore */ } }
+function borrarResumen() { try { localStorage.removeItem(RESUMEN_KEY); } catch (e) { /* ignore */ } ResumenHoy.avisa(); }
 
 // ==================== ESTADÍSTICAS ====================
 function computeStats(map) {

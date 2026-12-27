@@ -3,7 +3,7 @@
 // (Firebase). Cualquier cambio aquí debe subir CACHE_VERSION para
 // invalidar el caché de versiones anteriores.
 
-const CACHE_VERSION = 'v36';
+const CACHE_VERSION = 'v37';
 const CACHE_NAME = `jornada-trading-${CACHE_VERSION}`;
 
 // Assets propios que queremos disponibles offline
@@ -17,6 +17,8 @@ const APP_SHELL = [
   './icon-maskable.svg',
   './firebase-init.js',
   './pendientes.js',
+  './resumen-hoy.js',
+  './en-vivo.js',
   './cierre.js',
   './bybit-motor.js',
   './bybit-jornada.js',

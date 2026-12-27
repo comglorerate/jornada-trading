@@ -149,8 +149,8 @@ function cuadre(x) { const E = x.estado || {}, F = {}, pon = (k, v, q) => { cons
   return { jornada, filas, real: x.real, resto, bien: Math.abs(resto) < .01 }; }
 const ORDEN = ['inicial', 'manual', 'mov-manual', 'espera', 'mov-espera', 'quitada', 'mov-quitado', 'falta', 'mov-falta', 'tocada', 'ajuste', 'guardar', 'sobra', 'mov-sobra', 'abiertas', 'retenidas'];
 
-/* ── El resumen de Hoy, cuando quien escribe es la portada: se le suma lo mismo que cambió en la nube ── cambios = {dias:{f:{tp,sl,neto,n}}, capital, mode?} */
-function parcheaResumen(r, c) { const R = cl(r), r8 = v => Math.round(v * 1e8) / 1e8; R.capital = r8((Number(R.capital) || 0) + c.capital); if (c.mode && R.mode !== undefined) R.mode = c.mode;
+/* ── El resumen de Hoy, cuando quien escribe es la portada: se le suma lo mismo que cambió en la nube ── cambios = {dias:{f:{tp,sl,neto,n}}, capital, mode?, movs?: días con un ingreso o una retirada, si la transacción tocó el capital} */
+function parcheaResumen(r, c) { const R = cl(r), r8 = v => Math.round(v * 1e8) / 1e8; R.capital = r8((Number(R.capital) || 0) + c.capital); if (c.mode && R.mode !== undefined) R.mode = c.mode; if (c.movs && R.hoy) R.hoy.mov = c.movs.includes(R.hoy.k) ? 1 : 0;
   for (const f in c.dias) { const d = c.dias[f]; if (R.hoy && R.hoy.k === f) { R.hoy.tp = Math.max(0, R.hoy.tp + d.tp); R.hoy.sl = Math.max(0, R.hoy.sl + d.sl); R.hoy.neto = r8(R.hoy.neto + d.neto); }
     if (R.mes && R.mes.k === f.slice(0, 7)) { const k = f.slice(8), v = r8((R.mes.dias[k] || 0) + d.neto); if (!d.n && Math.abs(v) < 1e-7) delete R.mes.dias[k]; else R.mes.dias[k] = v; } } return R; }
 
