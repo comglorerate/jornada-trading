@@ -8,7 +8,10 @@ function toggleTheme() {
     return Suite.tema.alternar();
 }
 
-// "Comprobando tu sesión": se quita cuando Firebase contesta, si no puede cargar, sin red, a los 8 s o a mano.
+// Dentro de la app, al venir de otra de sus páginas, Jornada sale al momento con los días de este teléfono si dan lo mismo que ya dice Hoy. En la web, y con ResumenHoy.AL_MOMENTO en false, espera a la nube
+const alMomento = ResumenHoy.AL_MOMENTO && !!window.BybitNativo;
+
+// "Comprobando tu sesión": se quita cuando Firebase contesta, si no puede cargar, sin red, a los 8 s o a mano. Con alMomento no basta con que Firebase conteste: hacen falta los números, y lo quita recalcCapitalTimeline
 function soltarPuerta() {
     document.body.classList.remove('auth-pending');
 }
@@ -17,7 +20,7 @@ function soltarPuerta() {
         soltarPuerta();
         return;
     }
-    window.addEventListener('firebase-auth-ready', soltarPuerta, { once: true });
+    window.addEventListener('firebase-auth-ready', () => { if (!alMomento || !uidConNube()) soltarPuerta(); }, { once: true });
     window.addEventListener('firebase-fallo', soltarPuerta, { once: true });
     window.addEventListener('offline', soltarPuerta, { once: true });
     setTimeout(soltarPuerta, 8000);
@@ -66,6 +69,10 @@ const __uidAlCargar = Suite.uid();
 const __journalCache = new Map();
 let __lastJournalsCache = {};             // todos los días, para calcular y repintar sin volver a leer
 let __calculado = false;
+// Solo con alMomento. __cuadra: los días de este teléfono dan lo mismo que el resumen que dejó Hoy. Si no, __deHoy es ese resumen y __alAbrir lo que daban los días. __cambioMio: él ha cambiado algo en esta página
+let __cuadra = true, __deHoy = null, __alAbrir = null, __cambioMio = false;
+// Lo que va llegando de la nube no se pinta por partes: un día nuevo con el capital viejo es una cifra falsa. Se pinta una vez, al acabar
+const aTrozos = () => alMomento && __leyendoNube;
 
 const $id = (id) => document.getElementById(id);
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
@@ -157,9 +164,15 @@ function numeroACampo(n) {
     return n == null || n === '' ? '' : Number(n).toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 20 });
 }
 
+// Lo que se cambiaría ahora lo pisaría la nube al contestar: se dice y no se cambia
+function esperaNube() {
+    if (!alMomento || !uidActual() || uidConNube() && __capRemoto && !__leyendoNube) return false;
+    showToast(!navigator.onLine || window.__sinFirebase || __errorLectura ? 'Hace falta internet para cambiar esto.' : 'Un momento, aún estoy comprobando tu cuenta.', 'info', 4000);
+    return true;
+}
 function setDisplayMode(mode) {
     if (mode !== 'dollars' && mode !== 'percent') return;
-    if (displayPreference.mode === mode) return;
+    if (displayPreference.mode === mode || esperaNube()) return;
     displayPreference.mode = mode;
     try { localStorage.setItem(DISPLAY_PREF_KEY, JSON.stringify(displayPreference)); } catch (e) { /* ignore */ }
     saveDisplayModeRemote(mode);
@@ -245,6 +258,7 @@ function recibirDia(fecha, dato) {
     return antes !== JSON.stringify(leerDiaLocal(fecha));
 }
 function repintar() {
+    if (aTrozos()) { pintarSync(); return; }
     renderUI();
     scheduleCapitalRecalc(0);
     pintarSync();
@@ -269,6 +283,7 @@ function aplicarCambios(fecha, cambios) {
     try {
         if (!Pendientes.apuntar(cambios.map(c => ({ t: 'op', uid, fecha, ...c })))) { avisoTelefonoLleno(); return false; }
     } catch (e) { console.error('Cambio no anotado', e); showToast('No se pudo anotar el cambio.', 'error', 5000); return false; }
+    cambioMio();
     let base = baseDia(fecha);
     if (!conoceDia(fecha)) {
         // Sin saber qué hay en la nube, la base es lo que se ve: el cambio se aplica encima
@@ -511,8 +526,9 @@ function pintarAvisos() {
     } else if (navigator.onLine && ((window._firebase && window._firebase.authReady) || window.__sinFirebase)) {
         h.push(tira('user', `<b>Sin sesión.</b> Lo que anotes queda solo ${DONDE}.`, Suite.enApp || window.__sinFirebase ? '' : boton('Entrar', 'onclick="openAuthModal(\'login\')"')));
     }
+    if (alMomento && uid && !__cuadra && !__huboLectura) h.push(tira('info', '<b>Puede faltar lo último.</b> Se completa al leer la nube.', ''));
     if (window.BybitUI && nube) BybitUI.tiras().forEach(([icono, texto, rotulo, que, mala]) => h.push(tira(icono, texto, boton(rotulo, `data-bybit="${escapeHtml(que)}"`), mala ? 'bad' : '')));
-    if (__calculado && !__leyendoNube && (!nube || __huboLectura) && !hayBybit() && !capitalConfig.initial && !getDeposits().length && !getWithdrawals().length && !Object.values(__lastJournalsCache).some(hasTrades)) {
+    if (__calculado && !__leyendoNube && (!nube || __huboLectura) && !(alMomento && uid && !__huboLectura && navigator.onLine) && !hayBybit() && !capitalConfig.initial && !getDeposits().length && !getWithdrawals().length && !Object.values(__lastJournalsCache).some(hasTrades)) {
         h.push(`<div class="aviso-nueva">${tira('info', '<b>Cuenta nueva.</b> Añade un depósito para ver tu capital.', boton('Añadir', 'onclick="openCapMoveModal(\'deposits\')"'))}</div>`);
     }
     const html = h.join('');
@@ -617,6 +633,7 @@ function recibirCapital(data, meta) {
     __capRemoto = { deposits: lista('deposits'), withdrawals: lista('withdrawals') };
     refrescarCapital();
     if (antes === JSON.stringify([capitalConfig, displayPreference.mode])) return;
+    if (aTrozos()) return;
     refreshDisplayModeUI();
     renderUI();
     scheduleCapitalRecalc(0);
@@ -627,6 +644,7 @@ function refrescarCapital() {
     capitalConfig.deposits = m.deposits;
     capitalConfig.withdrawals = m.withdrawals;
     saveCapitalLocal();
+    if (aTrozos()) return;
     pintarCapitalInicial(capitalConfig.initial);
     updateCapMoveUI();
 }
@@ -647,7 +665,7 @@ function leerColeccion() {
             if (uidConNube() !== uid || __borrando || deCache(snap)) return false;
             const docs = new Map();
             snap.forEach(d => docs.set(d.id, d.data() || {}));
-            if (recibirColeccion(docs, true, desde)) renderUI();
+            if (recibirColeccion(docs, true, desde) && !aTrozos()) renderUI();
             return true;
         } catch (err) {
             console.warn('No se pudieron leer todos los diarios', err);
@@ -721,8 +739,8 @@ function escucharBybit() {
             const habia = hayBybit(), antes = __bybit.estado;
             if (!deCache(snap)) __bybit.sabe = true;
             __bybit.estado = snap.exists() ? snap.data() || {} : null;
-            if (hayBybit()) escucharLibro(); else if (habia) soltarLibro();
-            if (habia !== hayBybit()) renderUI();
+            if (hayBybit()) escucharLibro(); else { if (habia) soltarLibro(); if (alMomento && __bybit.sabe) ResumenHoy.quitaLibro(); }
+            if (habia !== hayBybit() && !aTrozos()) renderUI();
             if (window.BybitUI) BybitUI.estadoNube(antes);
         },
         (err) => {                                                             // sin permiso: como si no hubiera Bybit. Al pulsar Guardar se prueba y se dice
@@ -740,7 +758,8 @@ function escucharLibro() {
         (snap) => {
             if (uidConNube() !== uid || __bybit.fecha !== fecha || (!snap.exists() && deCache(snap))) return;
             __bybit.libro = snap.exists() ? snap.data() : null;
-            renderUI();
+            if (alMomento) ResumenHoy.ponLibro(uid, { [fecha]: __bybit.libro }, [hoyKey(), fecha]);
+            if (!aTrozos()) renderUI();
             pintarAvisos();
         },
         () => { /* el día se ve igual, sin los datos extra */ });
@@ -837,7 +856,7 @@ function setupCapitalInput() {
         if (!Number.isFinite(val) || val < 0) {
             showToast('Ingresa un capital inicial válido', 'error');
             pintarCapitalInicial(capitalConfig.initial);
-        } else if (Math.abs(val - capitalConfig.initial) >= 1e-6) persistCapitalConfig(val);
+        } else if (Math.abs(val - capitalConfig.initial) >= 1e-6) { if (esperaNube()) pintarCapitalInicial(capitalConfig.initial); else persistCapitalConfig(val); }
     });
 }
 
@@ -872,11 +891,13 @@ function aplicarMovimientos(cambios) {
     try {
         if (!Pendientes.apuntar(cambios.map(c => ({ t: 'mov', uid, ...c })))) { avisoTelefonoLleno(); return false; }
     } catch (e) { console.error('Movimiento no anotado', e); showToast('No se pudo anotar el movimiento.', 'error', 5000); return false; }
+    cambioMio();
     if (!__capRemoto) {
         const m = Pendientes.mezclarCapital(capitalConfig, cambios.map((c, i) => ({ t: 'mov', n: 'v' + i, uid, kind: c.kind, acc: c.acc, id: String(c.id), e: c.e && Pendientes.mov(c.e), base: c.base && Pendientes.mov(c.base) })), { optimista: true });
         capitalConfig.deposits = m.deposits; capitalConfig.withdrawals = m.withdrawals;
     }
     refrescarCapital();
+    if (aTrozos()) { pintarCapitalInicial(capitalConfig.initial); updateCapMoveUI(); }         // lo suyo se ve ya
     scheduleCapitalRecalc(0);
     pintarCalculos();
     subirPendientes({ manual: true });
@@ -1125,6 +1146,7 @@ async function recalcCapitalTimeline() {
         __isCalculatingCapital = false;
         pintarCalculos();
         pintarSync();
+        if (alMomento && uidConNube() && !__leyendoNube && (__huboLectura || __errorLectura)) soltarPuerta();
     }
 }
 // Todo lo que sale de los días ya leídos
@@ -1141,13 +1163,70 @@ function pintarCalculos() {
 // Sin redondear al céntimo (solo se quita el ruido del cálculo): quien lo enseña ya redondea, y así Hoy y Mes suman igual que Jornada
 function escribirResumen() {
     const uid = uidActual();
-    if (!uid || !__calculado || __leyendoNube || __borrando || !(__huboLectura || __cacheFiable) || (window._firebase && !window._firebase.authReady)) return;
+    if (!uid || !__calculado || __leyendoNube || __borrando || !(__huboLectura || __cacheFiable) || (window._firebase && !window._firebase.authReady && !(alMomento && __cambioMio))) return;       // sin confirmar la cuenta solo se escribe lo que él cambia aquí
+    let r = resumenAhora();
+    if (!__huboLectura) {
+        // Con lo del teléfono no se escribe nada, salvo lo que él cambia aquí. Si Hoy sabe más que estos días, su cambio se suma a lo de Hoy: rehacerlo con ellos bajaría el neto de Hoy y del widget
+        if (alMomento && !__cambioMio) return;
+        const x = alMomento && __deHoy ? sobreElDeHoy(r) : null;
+        r = x ? { ...x, duda: 2 } : { ...r, duda: 1 };
+    }
+    try { localStorage.setItem(RESUMEN_KEY, JSON.stringify(r)); } catch (e) { /* sin espacio */ }
+    ResumenHoy.avisa();
+}
+// El resumen que sale de los días y el capital que hay ahora en memoria
+function resumenAhora() {
     const k = hoyKey(), r8 = v => Math.round(v * 1e8) / 1e8, d = __lastJournalsCache[k] || { tps: [], sls: [] }, por = computeStats(__lastJournalsCache).perDay, dias = {};
     Object.keys(por).forEach(x => { if (x.startsWith(k.slice(0, 7))) dias[x.slice(8)] = r8(por[x]); });
-    try {
-        localStorage.setItem(RESUMEN_KEY, JSON.stringify({ v: 1, uid, at: Date.now(), mode: modo(), hoy: { k, tp: d.tps.length, sl: d.sls.length, neto: r8(por[k] || 0), mov: ResumenHoy.mov({ deposits: getDeposits(), withdrawals: getWithdrawals() }, k) }, capital: r8(getCapitalSnapshot().capital), mes: { k: k.slice(0, 7), dias }, ...(__huboLectura ? {} : { duda: 1 }) }));
-    } catch (e) { /* sin espacio */ }
-    ResumenHoy.avisa();
+    return { v: 1, uid: uidActual(), at: Date.now(), mode: modo(), hoy: { k, tp: d.tps.length, sl: d.sls.length, neto: r8(por[k] || 0), mov: ResumenHoy.mov({ deposits: getDeposits(), withdrawals: getWithdrawals() }, k) }, capital: r8(getCapitalSnapshot().capital), mes: { k: k.slice(0, 7), dias } };
+}
+
+// --- ¿Lo que hay en el teléfono es lo mismo que dice Hoy? ---
+// Un resumen de esta cuenta, de hoy y en el mismo modo, y el capital guardado también suyo
+function deEsta(r) {
+    const u = uidActual();
+    if (!u || !r || r.v !== 1 || r.uid !== u || !r.hoy || r.hoy.k !== hoyKey() || r.mode !== modo() || Cierre.fue(u)) return false;
+    try { return localStorage.getItem('jornada_capital_de') === u; } catch (e) { return false; }
+}
+// Mismas ganadas y perdidas, neto de hoy, capital y cada día del mes. Margen: medio céntimo
+function mismas(r, n) {
+    const igual = (a, b) => Math.abs(a - b) < .005, a = n.mes.dias, b = r.mes && r.mes.k === n.mes.k ? r.mes.dias : {}, k = Object.keys(a);
+    return n.hoy.tp === r.hoy.tp && n.hoy.sl === r.hoy.sl && igual(n.hoy.neto, r.hoy.neto) && igual(n.capital, r.capital) && k.length === Object.keys(b).length && k.every(x => x in b && igual(a[x], b[x]));
+}
+// Al resumen que dejó Hoy, solo lo que él ha cambiado aquí. null: ya es otro día
+function sobreElDeHoy(n) {
+    const a = __alAbrir, k = n.mes.k, dias = {};
+    if (a.hoy.k !== n.hoy.k) return null;
+    for (const x of new Set([...Object.keys(a.mes.dias), ...Object.keys(n.mes.dias)])) {
+        const v = (n.mes.dias[x] || 0) - (a.mes.dias[x] || 0), hoy = k + '-' + x === n.hoy.k;
+        if (Math.abs(v) > 1e-9 || x in n.mes.dias !== x in a.mes.dias || hoy) dias[k + '-' + x] = { tp: hoy ? n.hoy.tp - a.hoy.tp : 0, sl: hoy ? n.hoy.sl - a.hoy.sl : 0, neto: v, n: x in n.mes.dias ? 1 : 0 };
+    }
+    const r = BybitJornada.parcheaResumen(__deHoy, { dias, capital: n.capital - a.capital });
+    r.hoy.mov = n.hoy.mov || __deHoy.hoy.mov ? 1 : 0;
+    r.at = n.at;
+    return r;
+}
+// Al abrir, con lo del teléfono y lo que falte por subir. Cuadre o no se hacen las cuentas: si el velo se quita sin nube, debajo hay cifras completas y no un capital a medias
+function saleAlMomento(resumen) {
+    const uid = uidActual(), t = {};
+    new Set([...getLocalTradingKeys(), ...Pendientes.fechas(uid)]).forEach(k => { t[k] = normalizeJournalData(conPendientes(k, baseDia(k))); });
+    __lastJournalsCache = t;
+    __calculado = true;
+    capitalTimeline = computeCapitalTimelineFromJournals(t);
+    pintarCalculos();
+    const n = resumenAhora(), suyo = deEsta(resumen);
+    __cuadra = suyo && !resumen.duda && mismas(resumen, n);
+    if (suyo && !__cuadra && resumen.duda !== 1) { __deHoy = resumen; __alAbrir = n; }
+    // La marca la ponen las cuatro páginas de la app. Sin ella la app se acaba de abrir aquí, y carga como siempre
+    let dentro = false;
+    try { dentro = sessionStorage.getItem('suite_dentro_v1') === '1'; sessionStorage.setItem('suite_dentro_v1', '1'); } catch (e) { /* sin almacén: como al abrir */ }
+    if (__cuadra && dentro) soltarPuerta();
+    pintarAvisos();
+}
+// Cambió algo él. Mientras no haya una lectura entera de la nube, el resumen queda en duda: si se va antes, se rehace
+function cambioMio() {
+    __cambioMio = true;
+    if (alMomento && (__leyendoNube || !__huboLectura)) ResumenHoy.enDuda(uidActual(), __deHoy ? 2 : 1);
 }
 function borrarResumen() { try { localStorage.removeItem(RESUMEN_KEY); } catch (e) { /* ignore */ } ResumenHoy.avisa(); }
 
@@ -1485,7 +1564,9 @@ function toggleListExpand(type) {
     renderList(type, listaDe(type));
 }
 
+let __horas = {};                         // la hora de cierre de las de Bybit del día abierto según este teléfono, hasta que llegue su libro. null: no se sabe nada de Bybit
 function renderList(type, list) {
+    __horas = alMomento ? ResumenHoy.libro(uidActual()) : null;
     const n = $id(type + '-count');
     if (n) n.textContent = list.length;
     let h = '';
@@ -1505,7 +1586,7 @@ function renderList(type, list) {
 function horaDe(it) {
     if (!esBybit(it.id)) return Number(it.id) || 0;
     const L = hechosDe(it.id);
-    return L ? Number(L.h.cierra) || 0 : 0;
+    return L ? Number(L.h.cierra) || 0 : __horas && Number((__horas[datePicker.value] || {})[it.id]) || 0;
 }
 const hhmm = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 function origenHTML(it) {
@@ -1520,7 +1601,7 @@ function filaHTML(type, it) {
         meta = [det.side ? (det.side === 'LONG' ? 'Long' : 'Short') : '', det.leverage ? Suite.fmt.precio(det.leverage) + 'x' : '', det.entry ? 'a ' + (esBybit(id) ? precioMedio : Suite.fmt.precio)(det.entry) : ''].filter(Boolean).join(' ') || 'Con detalles';
         meta = meta.charAt(0).toUpperCase() + meta.slice(1);
     }
-    const dos = hayBybit() || esBybit(id);                                     // de dónde viene: solo cuando hay de los dos tipos
+    const dos = hayBybit() || esBybit(id) || !!__horas && !__bybit.sabe;                                     // de dónde viene: solo cuando hay de los dos tipos
     if (dos) meta = (meta || 'Sin detalles') + origenHTML(it);
     return `<li class="tr trade-entry-wrapper ${dos ? 'dos' : ''} ${abierta ? 'open' : ''}" data-entry-id="${id}" data-entry-type="${type}"><button type="button" class="trade-entry-row" data-k="f${id}" aria-expanded="${abierta}" onclick="onRowClick(event, '${type}', ${id})"><span class="sym">${escapeHtml(nombreActivo(it.asset))}</span><span class="meta">${meta}</span><span class="amt">${Suite.pnl(conSigno(type, it.value), modo())}</span>${Suite.ic('dn', 'cv')}</button>${abierta ? (esBybit(id) ? detalleBybitHTML(type, it, det) : buildRowViewHTML(type, id, det)) : ''}</li>`;
 }
@@ -1702,7 +1783,7 @@ async function anotar(type) {
     const entry = { id: Date.now() + Math.floor(Math.random() * 1000), value, asset: (assetInput.value || '').trim().toUpperCase() || '---' };
     if (details) entry.details = details;
     // ¿Bybit ya la trajo? Se pregunta antes de contarla dos veces
-    const ya = uidConNube() && window.BybitUI ? BybitUI.yaTraida(entry, type, fecha) : null;
+    const ya = (uidConNube() || alMomento && uidActual()) && window.BybitUI ? BybitUI.yaTraida(entry, type, fecha) : null;
     if (ya) {
         const uid = uidActual(), r = await BybitUI.preguntaYa(ya, entry, type);
         if (uidActual() !== uid || (r !== 'nota' && r !== 'otra')) return;
@@ -2022,6 +2103,7 @@ async function borrarTodo() {
         __capRemoto = uid ? { deposits: [], withdrawals: [] } : null;
         saveCapitalLocal();
         borrarResumen();
+        ResumenHoy.quitaLibro();
         await Suite.hoja.cerrarTodas();
         showToast('Todos los datos se borraron', 'success', 4500);
     } catch (err) {
@@ -2162,6 +2244,7 @@ function olvidarCuenta() {
     __coleccionViva = __huboLectura = __errorLectura = __cacheFiable = __leyendoNube = false;
     __calculado = true;                   // con lo que quede en Pendientes sin sesión; no espera a ninguna lectura a medias
     __errorSubida = ''; __intentos = 0; __listExpanded = { tp: false, sl: false };
+    __cuadra = true; __deHoy = __alAbrir = null; __cambioMio = false;
     __lastJournalsCache = {}; __serie = []; __meses = {}; __diasMes = {}; __diaSel = '';
     capitalTimeline = [];
     capitalConfig = { initial: 0, withdrawals: [], deposits: [] };
@@ -2196,6 +2279,12 @@ async function refreshUserDataAfterLogin() {
     }
     __copia = null;
     __leyendoNube = false;
+    if (alMomento) {                      // todo a la vez: el modo, los movimientos, las cuentas y la lista
+        refreshDisplayModeUI();
+        refrescarCapital();
+        if (__coleccionViva) await recalcCapitalTimeline(); else soltarPuerta();
+        if (uidConNube() !== uid) return;
+    }
     loadData();
     scheduleCapitalRecalc(0);
     updateAuthUI();
@@ -2206,6 +2295,7 @@ function alCambiarSesion() {
     // Se cerró sin que Firebase estuviera cargado y ahora la recupera: se cierra también en Firebase
     if (nuevo && !Cierre.alEntrar(nuevo, alCambiarSesion.previo === undefined)) { __uidVista = nuevo; window.signOutUser().catch(() => {}); return; }
     alCambiarSesion.previo = nuevo;
+    if (alMomento && !nuevo) soltarPuerta();
     const otraCuenta = !!nuevo && !!__uidVista && __uidVista !== nuevo;
     if (nuevo) __uidVista = nuevo;
     else {
@@ -2229,7 +2319,8 @@ function alCambiarSesion() {
     } catch (e) { /* ignore */ }
     if (nuevo) {
         __copia = misma && !deOtra ? Object.fromEntries(getLocalTradingKeys().map(k => [k, leerDiaLocal(k)])) : null;
-        try {
+        // Con alMomento y la misma cuenta los días se quedan: la lectura entera quita los que ya no existan (recibirColeccion)
+        if (!alMomento || !misma || deOtra) try {
             for (let i = localStorage.length - 1; i >= 0; i--) {
                 const k = localStorage.key(i);
                 if (k && k.startsWith('trading_')) localStorage.removeItem(k);
@@ -2240,6 +2331,7 @@ function alCambiarSesion() {
     __capRemoto = null; __coleccionViva = __huboLectura = __errorLectura = false; __leyendoColeccion = null; __errorSubida = '';
     if (!misma || deOtra) {
         __cacheFiable = false;
+        __cuadra = true; __deHoy = __alAbrir = null; __cambioMio = false;
         if (nuevo) {
             __calculado = false; __lastJournalsCache = {}; capitalTimeline = []; __filaAbierta = null;
             currentData = { tps: [], sls: [] };
@@ -2550,6 +2642,7 @@ document.addEventListener('click', (e) => {
     loadCapitalConfig();
     loadData();
     updateAuthUI();
+    if (alMomento) saleAlMomento(resumen);
     let dia = hoy;
     Suite.reloj(() => { if (hoyKey() !== dia) { dia = hoyKey(); pintarFecha(); pintarCalculos(); } pintarSync(); });
     const ancho = window.matchMedia('(min-width:1080px)');

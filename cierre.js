@@ -10,7 +10,7 @@
      sirve para rematar si la app se cerró a medias, para que otra pestaña abierta también olvide, y (pend) para que Firebase,
      si no estaba cargado al salir, no recupere la sesión al arrancar.
 
-   Se quita: trading_AAAA-MM-DD, trading_capital_config, trading_selected_date, jornada_capital_de, suite_resumen_v1, lo que recuerdan resumen-hoy.js y en-vivo.js y,
+   Se quita: trading_AAAA-MM-DD, trading_capital_config, trading_selected_date, jornada_capital_de, suite_resumen_v1, lo que recuerdan resumen-hoy.js y en-vivo.js, el relevo entre páginas y,
              en la calculadora, el capital si salió de Jornada.
    Se queda: todo lo demás (ajustes, avisos, calendario, datos propios de la calculadora) y suite_pendientes_v1. */
 (function(raiz){'use strict';
@@ -52,7 +52,7 @@ function limpiar(){const r=json(RESUMEN),cap=r&&r.mode!==undefined&&isFinite(r.c
  for(const k of claves())if(DIA.test(k))quita(k);
  FIJAS.forEach(quita);
  for(const st of['sessionStorage','localStorage'])for(const k of CALC)try{const s=raiz[st],o=json(k,s);if(o&&typeof o==='object'&&(o.capDe||cap&&cap!=='0.00'&&o.capital===cap)){delete o.capital;delete o.capDe;s.setItem(k,JSON.stringify(o))}}catch(e){}
- quita(RESUMEN);quita(DE);if(raiz.EnVivo)raiz.EnVivo.limpia();else quita('suite_vivo_v1');if(raiz.ResumenHoy)raiz.ResumenHoy.limpia();
+ quita(RESUMEN);quita(DE);if(raiz.EnVivo)raiz.EnVivo.limpia();else{quita('suite_vivo_v1');quita('suite_abiertas_v1')}quita('jornada_libro_v1');try{raiz.sessionStorage.removeItem('suite_vivo_paso_v1')}catch(e){}if(raiz.ResumenHoy)raiz.ResumenHoy.limpia();
  const s=registro();if(s&&!s.hecho){s.hecho=1;anota(s)}}
 /* la app se cerró entre cerrar la sesión y borrar */
 function rematar(){const r=registro();if(r&&!r.hecho&&!guardada())limpiar()}

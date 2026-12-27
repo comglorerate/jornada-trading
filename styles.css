@@ -75,7 +75,9 @@ body:is([data-tab=stats],[data-tab=capital]) #top-titulo{display:block}
 .avatar{width:28px;height:28px;border-radius:50%;border:1.5px solid var(--ctl);display:grid;place-items:center;font-size:14.5px;font-weight:600;color:var(--ink)}
 .correo{font-size:14px;max-width:26ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #auth-sync-corto{display:none}
-/* comprobando sesión */
+/* comprobando sesión. En la app el letrero tarda 0,4 s en salir: si los números llegan antes, no destella */
+.in-app #auth-blocker{animation:velo 1ms .4s backwards}
+@keyframes velo{from{visibility:hidden}}
 body:not(.auth-pending) :is(#auth-blocker,.pend),.auth-pending :is(#avisos,.dash.j),.auth-pending .deck.web,.auth-pending .top :is(.nav-d,#top-titulo,#cuenta-boton,.seg,[data-sin-sesion]){display:none!important}
 /* aviso con dos botones: los botones bajan a su propia fila */
 .strip.dos{grid-template-columns:20px 1fr;padding-right:16px;gap:8px 10px}

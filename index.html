@@ -8,7 +8,9 @@
 var l=t==='light';h.classList.toggle('light',l);h.classList.toggle('dark',!l);
 if(window.AndroidAuth)h.classList.add('in-app');
 var m=document.querySelector('meta[name=theme-color]');if(m)m.content=l?'#f5f6f6':'#141617';
-try{window.AndroidUi&&AndroidUi.setTheme(l?'light':'dark')}catch(e){}})(document.documentElement)</script>
+try{window.AndroidUi&&AndroidUi.setTheme(l?'light':'dark')}catch(e){}
+/* solo en la app y viniendo de otra de sus páginas: no se dibuja nada hasta que esté todo puesto (#listo, al final). Se puede quitar entero: saldría en dos dibujos seguidos */
+try{if(window.AndroidAuth&&window.BybitNativo&&sessionStorage.getItem('suite_dentro_v1')==='1'){var x=document.createElement('link');x.rel='expect';x.href='#listo';x.setAttribute('blocking','render');document.head.appendChild(x)}}catch(e){}})(document.documentElement)</script>
 <title>Jornada de Trading</title>
 <meta name="description" content="Diario de trading: take profits, stop losses, capital y resúmenes por mes.">
 <link rel="manifest" href="manifest.json">
@@ -23,6 +25,7 @@ try{window.AndroidUi&&AndroidUi.setTheme(l?'light':'dark')}catch(e){}})(document
 <link rel="stylesheet" href="suite/tokens.css">
 <link rel="stylesheet" href="suite/suite.css">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="pantalla.css">
 <link rel="stylesheet" href="web.css">
 </head>
 <body class="auth-pending" data-tab="operar">
@@ -248,6 +251,7 @@ try{window.AndroidUi&&AndroidUi.setTheme(l?'light':'dark')}catch(e){}})(document
 <script src="pendientes.js"></script>
 <script src="resumen-hoy.js"></script>
     <script src="en-vivo.js"></script>
+<script src="pantalla.js"></script>
 <script src="cierre.js"></script>
 <script type="module" src="firebase-init.js" onerror="window.__sinFirebase=true;window.dispatchEvent(new Event('firebase-fallo'))"></script>
 <script src="bybit-motor.js"></script>
@@ -256,6 +260,6 @@ try{window.AndroidUi&&AndroidUi.setTheme(l?'light':'dark')}catch(e){}})(document
 <script src="bybit-sync.js"></script>
 <script src="app.js"></script>
 <script src="bybit.js"></script>
-<script src="web.js"></script>
+<script src="web.js"></script><i id="listo" hidden></i>
 </body>
 </html>
