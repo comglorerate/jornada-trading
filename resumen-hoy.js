@@ -67,10 +67,18 @@ function falta(inf){const hoy=claveDe(Date.now());return raiz.BybitSync.falta(in
 const reloj=()=>(performance.timeOrigin||0)+performance.now();
 const lectura=(inf,r,entera)=>({hasta:r.bien>=0?Date.now()-(reloj()-r.bien):0,tope:inf.tope||0,falta:falta(inf),entera:!!entera});
 
+/* ── el mes ── lo que comparten el calendario de Jornada y el del widget. fuerza: 1, 2 o 3, lo grande que es un día al lado del mayor del mes. verde: el neto de ese día es mayor que cero */
+const fuerza=(v,mayor)=>{const q=mayor?Math.abs(v)/mayor:0;return q>=.66?3:q>=.33?2:1},verde=v=>v>0;
+/* el del widget: {k, neto, signo, verdes, de, dias: {'23': [−3 a 3, lo que pone la casilla]}} */
+function mes(r){if(!/^\d{4}-\d\d$/.test(r.mes.k||''))return;const F=S().fmt,l=Object.keys(r.mes.dias).sort(),n=l.reduce((s,k)=>s+r.mes.dias[k],0),mayor=Math.max(0,...l.map(k=>Math.abs(r.mes.dias[k]))),dias={};
+ for(const k of l){const v=r.mes.dias[k];dias[k]=[v?(verde(v)?1:-1)*fuerza(v,mayor):0,F.corto(v)]}
+ return{k:r.mes.k,...importe(n,r.mode),verdes:l.filter(k=>verde(r.mes.dias[k])).length,de:l.length,dias}}
+
 /* ── al widget ── los importes viajan ya escritos: Java no suma ni da formato al dinero */
+const importe=(v,modo)=>{const F=S().fmt,sg=F.sg(v),u=modo==='%'?'':'$';return{signo:sg==='+'?1:sg?-1:0,neto:[F.signo(v,modo),sg+u+F.corto(Math.abs(v)).replace('+','')+(u?'':'%')]}};
 function paquete(uid){if(!uid)return{v:1,nada:'sesion'};const r=leer(uid);if(!r)return{v:1,nada:'jornada'};
- const F=S().fmt,d=dia(r,r.hoy.k),m=memoria(uid),u=r.mode==='%'?'':'$',sg=F.sg(d.v),corto=v=>F.corto(Math.abs(v)).replace('+',''),neg=r.capital<=-.005?'−':'';
- return{v:1,uid,k:r.hoy.k,signo:sg==='+'?1:sg?-1:0,tp:d.tp,sl:d.sl,neto:[F.signo(d.v,r.mode),sg+u+corto(d.v)+(u?'':'%')],pct:d.pct,
+ const F=S().fmt,d=dia(r,r.hoy.k),m=memoria(uid),corto=v=>F.corto(Math.abs(v)).replace('+',''),neg=r.capital<=-.005?'−':'';
+ return{v:1,uid,k:r.hoy.k,...importe(d.v,r.mode),tp:d.tp,sl:d.sl,pct:d.pct,mes:mes(r),
   cap:[F.usd(r.capital),neg+'$'+F.num(Math.abs(r.capital),0),neg+'$'+corto(r.capital)],cero:F.signo(0,r.mode),hasta:num(m.hasta),tope:num(m.tope),falta:m.falta?1:0,bybit:(m.bybit===undefined?puso(uid):m.bybit)?1:0}}
 let dicho='',entero='';
 /* si solo cambió la hora, espera a que la app se oculte */
@@ -80,7 +88,7 @@ function avisa(ya){const w=raiz.AndroidWidget;if(!w||!S())return;let p;try{p=paq
 /* salió de la cuenta */
 function limpia(){try{L().removeItem(MEMORIA)}catch(e){}avisa()}
 
-const R={AL_MOMENTO,enDuda,libro,ponLibro,quitaLibro,alDia,leer,dia,mov,contado,falta,lectura,bybit,avisa,limpia,claveDe,memoria,paquete};
+const R={AL_MOMENTO,enDuda,libro,ponLibro,quitaLibro,alDia,leer,dia,fuerza,verde,mov,contado,falta,lectura,bybit,avisa,limpia,claveDe,memoria,paquete};
 raiz.ResumenHoy=R;if(typeof module!=='undefined'&&module.exports)module.exports=R;
 if(raiz.document&&raiz.addEventListener){raiz.document.addEventListener('visibilitychange',()=>{if(raiz.document.hidden)avisa(true)});raiz.addEventListener('pagehide',()=>avisa(true));
  raiz.addEventListener('storage',e=>{if(e.key===RESUMEN||e.key===null)avisa()});avisa()}
