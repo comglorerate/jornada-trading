@@ -279,7 +279,7 @@ function avisoTelefonoLleno() {
 // Único camino de altas, ediciones, borrados, vaciados y deshacer. cambios: [{ tipo, acc, id, e?, base? }]
 // Primero se apunta en el registro de pendientes; si el teléfono no pudo guardarlo, no se hace nada y devuelve false.
 function aplicarCambios(fecha, cambios) {
-    const uid = uidActual();
+    const uid = uidActual(), antes = conPendientes(fecha, baseDia(fecha) || (fecha === datePicker.value ? currentData : null));
     try {
         if (!Pendientes.apuntar(cambios.map(c => ({ t: 'op', uid, fecha, ...c })))) { avisoTelefonoLleno(); return false; }
     } catch (e) { console.error('Cambio no anotado', e); showToast('No se pudo anotar el cambio.', 'error', 5000); return false; }
@@ -290,7 +290,9 @@ function aplicarCambios(fecha, cambios) {
         const ops = cambios.map((c, i) => ({ t: 'op', n: 'v' + i, uid, fecha, tipo: c.tipo, acc: c.acc, id: Number(c.id), e: c.e && Pendientes.entrada(c.e, c.id, c.tipo), base: c.base && Pendientes.entrada(c.base, c.id, c.tipo) }));
         base = Pendientes.mezclarDia(base || (fecha === datePicker.value ? currentData : null), ops, { optimista: true }).dia;
     }
-    ponerDia(fecha, conPendientes(fecha, base));
+    const dia = conPendientes(fecha, base);
+    ponerDia(fecha, dia);
+    sumaMio({ fecha, antes, dia });
     return true;
 }
 
@@ -887,7 +889,7 @@ function repinta(el, html) {
 
 // Mismo camino que las operaciones: primero se apunta el cambio, luego se ve y se sube
 function aplicarMovimientos(cambios) {
-    const uid = uidActual();
+    const uid = uidActual(), antes = netMovements();
     try {
         if (!Pendientes.apuntar(cambios.map(c => ({ t: 'mov', uid, ...c })))) { avisoTelefonoLleno(); return false; }
     } catch (e) { console.error('Movimiento no anotado', e); showToast('No se pudo anotar el movimiento.', 'error', 5000); return false; }
@@ -897,6 +899,7 @@ function aplicarMovimientos(cambios) {
         capitalConfig.deposits = m.deposits; capitalConfig.withdrawals = m.withdrawals;
     }
     refrescarCapital();
+    sumaMio({ capital: netMovements() - antes, movs: cambios });
     if (aTrozos()) { pintarCapitalInicial(capitalConfig.initial); updateCapMoveUI(); }         // lo suyo se ve ya
     scheduleCapitalRecalc(0);
     pintarCalculos();
@@ -1174,9 +1177,11 @@ function escribirResumen() {
     try { localStorage.setItem(RESUMEN_KEY, JSON.stringify(r)); } catch (e) { /* sin espacio */ }
     ResumenHoy.avisa();
 }
+// Quita el ruido del cálculo: sin esto, un día que queda en cero puede dar 0.00000000000001
+const r8 = v => Math.round(v * 1e8) / 1e8;
 // El resumen que sale de los días y el capital que hay ahora en memoria
 function resumenAhora() {
-    const k = hoyKey(), r8 = v => Math.round(v * 1e8) / 1e8, d = __lastJournalsCache[k] || { tps: [], sls: [] }, por = computeStats(__lastJournalsCache).perDay, dias = {};
+    const k = hoyKey(), d = __lastJournalsCache[k] || { tps: [], sls: [] }, por = computeStats(__lastJournalsCache).perDay, dias = {};
     Object.keys(por).forEach(x => { if (x.startsWith(k.slice(0, 7))) dias[x.slice(8)] = r8(por[x]); });
     return { v: 1, uid: uidActual(), at: Date.now(), mode: modo(), hoy: { k, tp: d.tps.length, sl: d.sls.length, neto: r8(por[k] || 0), mov: ResumenHoy.mov({ deposits: getDeposits(), withdrawals: getWithdrawals() }, k) }, capital: r8(getCapitalSnapshot().capital), mes: { k: k.slice(0, 7), dias } };
 }
@@ -1228,6 +1233,32 @@ function cambioMio() {
     __cambioMio = true;
     if (alMomento && (__leyendoNube || !__huboLectura)) ResumenHoy.enDuda(uidActual(), __deHoy ? 2 : 1);
 }
+// Mientras se lee la nube no se rehace el resumen: lo de aquí puede estar a medias. Lo que él acaba de cambiar se suma al que hay, para que Hoy y el widget lo digan
+// aunque se vaya antes de que acabe. La duda sigue puesta: con la nube se rehace entero. Es la diferencia de ese día con y sin su cambio, sobre lo mismo
+function sumaMio({ fecha, antes, dia, capital = 0, movs = [] }) {
+    if (!alMomento || !__leyendoNube && __huboLectura) return;
+    let r = null;
+    try { r = JSON.parse(localStorage.getItem(RESUMEN_KEY)); } catch (e) { /* como si no hubiera */ }
+    // Lo primero del día: el resumen que hay es de ayer. Se empieza el de hoy en cero; mov: 1, porque aún no se sabe si hoy entró o salió dinero
+    if (r && r.hoy && r.hoy.k < hoyKey()) {
+        const k = hoyKey(), m = k.slice(0, 7);
+        r.hoy = { k, tp: 0, sl: 0, neto: 0, mov: 1 };
+        if (!r.mes || r.mes.k !== m) r.mes = { k: m, dias: {} };
+        r.duda = Math.max(Number(r.duda) || 0, 1);
+    }
+    if (!deEsta(r)) return;
+    const dias = {};
+    if (fecha) {
+        const a = { tps: antes.tps || [], sls: antes.sls || [] }, neto = d => computeStats({ [fecha]: d }).net;
+        capital = neto(dia) - neto(a);
+        dias[fecha] = { tp: dia.tps.length - a.tps.length, sl: dia.sls.length - a.sls.length, neto: capital, n: dia.tps.length + dia.sls.length ? 1 : 0 };
+    }
+    const x = BybitJornada.parcheaResumen(r, { dias, capital });
+    if (movs.some(c => [c.e, c.base].some(m => m && m.date === x.hoy.k))) x.hoy.mov = 1;
+    x.at = Date.now();
+    try { localStorage.setItem(RESUMEN_KEY, JSON.stringify(x)); } catch (e) { /* sin espacio */ }
+    ResumenHoy.avisa();
+}
 function borrarResumen() { try { localStorage.removeItem(RESUMEN_KEY); } catch (e) { /* ignore */ } ResumenHoy.avisa(); }
 
 // ==================== ESTADÍSTICAS ====================
@@ -1244,7 +1275,7 @@ function computeStats(map) {
         sls.forEach(s => { const v = Number(s.value) || 0; slSum += v; if (v > worstTrade) worstTrade = v; });
         grossProfit += tpSum; grossLoss += slSum; wins += tps.length; losses += sls.length;
         if (tps.length || sls.length) {
-            const net = tpSum - slSum;
+            const net = r8(tpSum - slSum);      // sin restos de coma flotante: 0,3 - 0,1 - 0,2 no es un día en verde
             dayNets.push({ dateKey: k, net });
             perDay[k] = net;
         }
@@ -1372,12 +1403,12 @@ async function generateSummaries() {
     Object.keys(__lastJournalsCache).forEach(k => {
         const d = __lastJournalsCache[k];
         if (!hasTrades(d)) return;
-        const tp = d.tps.reduce((s, it) => s + (Number(it.value) || 0), 0), sl = d.sls.reduce((s, it) => s + (Number(it.value) || 0), 0), net = tp - sl;
+        const tp = d.tps.reduce((s, it) => s + (Number(it.value) || 0), 0), sl = d.sls.reduce((s, it) => s + (Number(it.value) || 0), 0), net = r8(tp - sl);      // como en el resumen: Mes y el widget cuentan los mismos días en verde
         __diasMes[k] = { tp, sl, net };
         const m = __meses[k.slice(0, 7)] = __meses[k.slice(0, 7)] || { net: 0, totalDays: 0, winDays: 0 };
         m.net += net;
         m.totalDays++;
-        if (net > 0) m.winDays++;
+        if (ResumenHoy.verde(net)) m.winDays++;
     });
     pintarMes();
 }
@@ -1422,7 +1453,7 @@ function renderMonthHeatmap(year, month, keys) {
         const n = i - antes + 1;
         if (n < 1 || n > ultimo) h += '<div class="day" aria-hidden="true"></div>';
         else {
-            const k = localDateKey(new Date(year, month, n)), o = __diasMes[k], v = o ? o.net : 0, q = mx ? Math.abs(v) / mx : 0, nivel = q >= .66 ? 3 : q >= .33 ? 2 : 1;
+            const k = localDateKey(new Date(year, month, n)), o = __diasMes[k], v = o ? o.net : 0, nivel = ResumenHoy.fuerza(v, mx);      // la misma regla en el widget
             h += `<button type="button" class="day ${o && v ? (v > 0 ? 'u' : 'd') + nivel : ''} ${k === hoy ? 'today' : ''} ${k === __diaSel ? 'sel' : ''}" data-date-key="${k}" data-k="${k}" aria-pressed="${k === __diaSel}" ${k > hoy && !o ? 'disabled' : ''} aria-label="${Suite.fmt.fecha(k)}${o ? ', ' + Suite.fmt.signo(v, modo()) : ', sin operaciones'}"><span class="n">${n}</span>${o ? `<span class="v">${Suite.fmt.corto(v)}</span>` : ''}</button>`;
         }
         if (i % 7 === 6) {
@@ -2303,7 +2334,7 @@ function alCambiarSesion() {
         if (__uidVista && Cierre.fue(__uidVista)) { Suite.toast.quitar(); olvidarCuenta(); return; }
     }
     if (nuevo === previo) { updateAuthUI(); return; }
-    Suite.toast.quitar();
+    if (!(nuevo && !previo && nuevo === __uidAlCargar)) Suite.toast.quitar();     // si solo se confirma la que ya era, «Deshacer» sigue
     if (otraCuenta) volverAHoy(); else recordarDia();
     cleanupJournalCollectionListener();
     clearTimeout(__reintento);

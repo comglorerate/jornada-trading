@@ -28,7 +28,7 @@ const tecla=x=>{if(!puesta())return;x.preventDefault();x.stopImmediatePropagatio
 function sal(seco){if(!puesta())return;const x=e,q=antes.a;x.classList.add('va');raiz.EnVivo.pinta();x.classList.remove('on');d.removeEventListener('keydown',tecla,true);       // lo de debajo, al día antes de verse
  if(q&&q.isConnected&&q!==d.body){q.focus({preventScroll:true});if(antes.i!==null&&antes.i!==undefined)try{q.setSelectionRange(antes.i,antes.f)}catch(z){}}else x.blur();
  const fin=()=>{x.remove();if(e===x)e=null};seco===true?fin():setTimeout(fin,350);luego.splice(0).forEach(f=>f());suelta()}
-/* un mensaje que llega con la vista puesta no se ve: se guarda el último y sale al volver, con su tiempo entero */
+/* un mensaje que llega con la vista puesta no se ve: se guarda el último y sale al volver, con su tiempo entero. Lo olvida quien quita los mensajes, o uno más nuevo que sí se enseña; que caduque el que había antes en pantalla, no */
 let mensaje=null;const suelta=()=>{if(mensaje&&!puesta()&&!d.hidden){const m=mensaje;mensaje=null;raiz.Suite.toast(...m)}};
 function dibuja(v,a){const p=raiz.EnVivo.pon;p(e.querySelector('.os-c'),v.estado);const t=e.querySelector('.os-t');t.classList.toggle('varias',!!v.varias);p(t,v.cuerpo);const l=e.querySelector('p.vh');if(l.textContent!==v.dice)l.textContent=v.dice;e.classList.toggle('alto',a);
  const z=raiz.devicePixelRatio||1,s=sitio(Date.now()).map(x=>Math.round(x*z)/z).join('px ')+'px';if(s!==xy){xy=s;e.querySelector('.os-m').style.translate=s}}       // píxeles enteros: la letra no se emborrona
@@ -44,7 +44,7 @@ if(P){P.onmessage=m=>{const x=m.data;if(poca!==(x==='bateria')){poca=!poca;boton
  d.addEventListener('input',()=>{const t=ya();if(t-tecleo>2000){tecleo=t;uso()}},true);
  d.addEventListener('click',x=>{if(!x.target.closest||!x.target.closest('#sigue'))return;puesto=!puesto;try{raiz.localStorage.setItem(CLAVE,puesto?'1':'0')}catch(z){}boton();raiz.EnVivo.pinta()});
  d.addEventListener('visibilitychange',()=>{d.hidden?sal(true):suelta()});
- const T=raiz.Suite.toast;raiz.Suite.toast=(...m)=>{if(puesta())mensaje=m;else T(...m)};raiz.Suite.toast.quitar=()=>{mensaje=null;T.quitar()};
+ const T=raiz.Suite.toast,quita=()=>{mensaje=null;T.quitar()},S=raiz.Suite.toast=(...m)=>{if(puesta()){mensaje=m;return}mensaje=null;S.quitar=T.quitar;try{T(...m)}finally{S.quitar=quita}};S.quitar=quita;       // suite.js se queda con el `quitar` de ese momento para cuando acabe su tiempo: el que no toca lo guardado
  const libre=raiz.Suite.cuandoLibre;raiz.Suite.cuandoLibre=f=>libre(()=>puesta()?luego.push(f):f());       // una recarga sola daría un destello en claro: espera a que vuelva
  boton()}
 raiz.Pantalla={late,puesta,alto,sitio};if(typeof module!=='undefined'&&module.exports)module.exports=raiz.Pantalla;

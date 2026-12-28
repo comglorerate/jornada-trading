@@ -10,10 +10,14 @@ let n = 0, puesto = null; const pend = new Map(), oyentes = new Set();
 const puente = () => raiz.BybitNativo && typeof raiz.BybitNativo.postMessage === 'function' ? raiz.BybitNativo : null, hay = () => !!puente();
 
 function llega(e) { let m; try { m = JSON.parse(e.data); } catch (x) { return; } if (!m || typeof m !== 'object') return;
-  if (m.evento) { oyentes.forEach(f => f(m)); return; }
+  if (m.evento) { if (m.evento === 'abierto') { muda = false; if (adelanto && adelanto.uid === m.uid) adelanto.abierto = true; } oyentes.forEach(f => f(m)); return; }
   const p = pend.get(m.id); if (p) { pend.delete(m.id); clearTimeout(p.t); p.ok(m); } }
 /* Siempre responde: si la parte nativa calla, {error:'SIN_RESPUESTA'}. ms = 0: sin límite, porque delante hay un diálogo */
-function pide(orden, datos, ms = ESPERA) { const p = puente(); if (!p) return Promise.resolve({ error: 'SIN_RESPUESTA' });
+/* ¿hay una lectura de red en marcha? Mientras la parte nativa siga con ella no se dice «Sin conexión»: lo dirá ella si no llega a Bybit. Pasado un minuto sin respuesta deja de valer.
+   muda: la última no llegó a Bybit. Hasta que llegue otra, lo que hay en marcha no cuenta: si no, sin salida a internet se iría de «Sin conexión» a «Comprobando…» con cada intento */
+const enMarcha = new Map(), leyendo = () => !muda && [...enMarcha.values()].some(t => reloj() - t < 60000); let muda = false;
+function pide(orden, datos, ms = ESPERA) { if (orden !== 'sincronizar' || datos.disco) return pideYa(orden, datos, ms); const c = {}; enMarcha.set(c, reloj()); return pideYa(orden, datos, ms).then(r => { enMarcha.delete(c); muda = /^SIN_RE/.test(r.error || ''); return r; }); }
+function pideYa(orden, datos, ms) { const p = puente(); if (!p) return Promise.resolve({ error: 'SIN_RESPUESTA' });
   if (puesto !== p) { puesto = p; p.onmessage = llega; }
   return new Promise(ok => { const id = 'j' + (++n) + '_' + Date.now(), t = ms ? setTimeout(() => { pend.delete(id); ok({ error: 'SIN_RESPUESTA' }); }, ms) : 0; pend.set(id, { ok, t });
     try { p.postMessage(JSON.stringify({ ...datos, id, orden })); } catch (e) { clearTimeout(t); pend.delete(id); ok({ error: 'SIN_RESPUESTA' }); } }); }
@@ -32,8 +36,8 @@ const desconectar = (uid, motivo) => new Promise(ok => { let t; const pon = () =
   pon(); pide('desconectar', { uid, hasta: Date.now() + ESPERA, ...(motivo ? { motivo } : {}) }, 0).then(fin); });
 
 /* filas de cada semana, por su huella: si no cambió, no se vuelven a pedir */
-let guarda = { uid: '', s: new Map(), revisar: [] }, ult = null;   // ult: el último informe de esta página, por si Bybit no tiene nada nuevo
-const olvidar = () => { guarda = { uid: '', s: new Map(), revisar: [] }; ult = null; adelanto = null; };
+let guarda = { uid: '', s: new Map(), revisar: [], que: '' }, ult = null;   // ult: el último informe de esta página, por si Bybit no tiene nada nuevo
+const olvidar = () => { guarda = { uid: '', s: new Map(), revisar: [], que: '' }; ult = null; adelanto = null; revisado = { que: '', at: -1e9 }; calla = false; };
 async function semana(uid, k, rev) { const v = guarda.s.get(k); if (v && v.rev === rev) return v;
   for (let vez = 0; vez < 3; vez++) { const f = { log: [], ejec: [], cierres: [] }; let tras = 0, de = null, bien = true;
     while (tras !== null) { const r = await pide('filas', { uid, k, tras }); if (r.error) return r;
@@ -43,12 +47,12 @@ async function semana(uid, k, rev) { const v = guarda.s.get(k); if (v && v.rev =
   return { error: 'ALMACEN', codigo: 0 }; }
 
 /* De una respuesta con semanas y saldo a un informe. dias y cap: lo que ya hay en Jornada, solo para comparar */
-async function arma(uid, r, { dias, cap, desde, ini, vistas: otras }) { const inicio = desde || DESDE; if (guarda.uid !== uid) { olvidar(); guarda.uid = uid; } const f = { log: [], ejec: [], cierres: [] };
+async function arma(uid, r, { dias, cap, desde, ini, vistas: otras }) { const inicio = desde || DESDE; if (guarda.uid !== uid) { const a = adelanto; olvidar(); adelanto = a; guarda.uid = uid; } const f = { log: [], ejec: [], cierres: [] };
   for (const { k, rev } of r.semanas) { const s = await semana(uid, k, rev); if (s.error) return s; for (const t in f) for (const x of s.f[t]) f[t].push(x); }
   const a = r.ahora || {}; if (!a.saldo || !isFinite(a.saldo.usdt) || !(a.saldo.at > 0)) return { error: 'SERVIDOR', codigo: 0 };
   let i; try { const v = vistas(a.vistas); for (const k in otras || {}) if (!v[k] || otras[k].visto > v[k].visto) v[k] = otras[k];   // el stop que vio otro teléfono también vale
     i = C().informe(f, { desde: inicio, zona: zona(), saldo: a.saldo, posiciones: a.posiciones, vistas: v, dias, cap }); i.vistasDe = v; i.cuenta = r.cuenta || ''; } catch (e) { return { error: 'FORMATO', codigo: 0 }; }
-  guarda.revisar = [...new Set([...(i.hueco || []).slice(0, 2).filter(Boolean).map(J().semana), ...[...new Set(i.lec.provis.map(p => J().semana(p.cierre)))].slice(-6)])]; return Object.assign(i, { ultima: r.ultima, paginas: r.paginas ?? null, repetidas: r.repetidas || 0, corta: corta(ini, i), ordenes: a.ordenes || [], comision: raiz.EnVivo ? raiz.EnVivo.comisiones(f.ejec) : {}, tope: tope(f.ejec, inicio) }); }
+  guarda.revisar = [...new Set([...(i.hueco || []).slice(0, 2).filter(Boolean).map(J().semana), ...[...new Set(i.lec.provis.map(p => J().semana(p.cierre)))].slice(-6)])]; guarda.que = guarda.revisar.length ? JSON.stringify([i.hueco || 0, i.lec.provis.map(p => p.idCierre)]) : ''; return Object.assign(i, { ultima: r.ultima, paginas: r.paginas ?? null, repetidas: r.repetidas || 0, corta: corta(ini, i), ordenes: a.ordenes || [], comision: raiz.EnVivo ? raiz.EnVivo.comisiones(f.ejec) : {}, tope: tope(f.ejec, inicio) }); }
 /* la hora de Bybit del último cierre que conoce esta lectura. Las ejecuciones llegan antes que la lista de cierres. Sin ninguno, desde cuándo se lee */
 const tope = (ejec, desde) => ejec.reduce((t, e) => /^(Trade|AdlTrade|BustTrade)$/.test(e.execType) && /USDT$/.test(e.symbol) && Number(e.closedSize) > 0 ? Math.max(t, Number(e.execTime) || 0) : t, desde);
 const vistas = v => { const s = {}; for (const k in v || {}) s[k] = { ...(Number(v[k].sl) > 0 ? { sl: Number(v[k].sl) } : {}), tps: (v[k].tps || []).map(Number).filter(x => x > 0), visto: Number(v[k].visto) || 0 }; return s; };
@@ -175,28 +179,42 @@ const soltar = o => entera(R => llave(() => tx(o, R, async lee => { const E = aw
 /* Lee Bybit y compara. → {informe} · {error, codigo, ruta, vpn, informe?} con lo último que hubiera en el teléfono */
 let curso = null;
 function leer(uid, o = {}) { if (o.disco) return _leer(uid, o); if (curso && curso.uid === uid) return curso.p; const p = _leer(uid, o).finally(() => { if (curso && curso.p === p) curso = null; }); curso = { uid, p }; return p; }
-const porRevisar = (uid, o, d0) => [...new Set([...(o.revisar || []), ...(d0.ini && !d0.ini.fijo ? [J().semana(d0.desde || DESDE)] : []), ...(guarda.uid === uid ? guarda.revisar : [])])].slice(0, 8);
+/* 2.10.0. Con RAPIDA en false la página pide lo mismo que la 2.9.0, menos la lectura repetida al abrir */
+const RAPIDA = true;
+/* mientras el capital inicial no sea fijo, su semana se vuelve a leer entera en el repaso de cada día. Sin saber cómo está (Sesión, o nada más abrir) no se dice nada, y la parte nativa se queda con lo que tenía */
+const repasar = d0 => RAPIDA && d0.ini ? { repasar: d0.ini.fijo ? [] : [J().semana(d0.desde || DESDE)] } : {};
+/* Las semanas donde algo no cuadra se vuelven a leer enteras: la primera vez en seguida, y después cuando toca (TRAS) y cada cuarto de hora, no en cada mirada. Solo cuenta como pedida la que se mandó y salió bien. Si cambia lo que no cuadra, es otra duda y se pide ya */
+let revisado = { que: '', at: -1e9 }, calla = false;      // calla: Bybit no ha devuelto algo que ya había dado, y la parte nativa sigue preguntando. No falta nada en el teléfono
+const dudosa = uid => guarda.uid === uid && guarda.que !== '', porPedir = uid => RAPIDA && dudosa(uid) && guarda.que !== revisado.que;
+const tocaRevisar = (uid, o) => dudosa(uid) && (!RAPIDA || o.entera || o.forzar || porPedir(uid) || reloj() - revisado.at >= CALMA);
+const porRevisar = (uid, o, d0) => [...new Set([...(o.revisar || []), ...(!RAPIDA && d0.ini && !d0.ini.fijo ? [J().semana(d0.desde || DESDE)] : []), ...(tocaRevisar(uid, o) ? guarda.revisar : [])])].slice(0, 8);
+/* q: la duda que iba en esa petición. Devolver lo guardado porque el freno no deja leer no es haberla leído */
+const anota = (q, r) => { if (r.error || r.nada) return; calla = Array.isArray(r.dudas) && r.dudas.length > 0; if (q && !(r.espera > 0)) revisado = { que: q, at: reloj() }; };
 /* cuándo contestó Bybit, según reloj(); -1: no se sabe. h0: las dos horas al empezar. Si se durmió a medias, lo que trae ya no es de ahora; y si fue poco rato, ese rato también cuenta */
 const deAhora = () => ({ h: Date.now(), r: reloj() });
 const cuando = (r, h0, llego) => { const p = Date.now() - h0.h, d = p - (reloj() - h0.r), t = llego - (d > 100 ? d : 0); return Math.abs(p) > 60000 ? -1 : r.hace >= 0 ? t - r.hace : r.espera > 0 ? -1 : t; };
-async function _leer(uid, o) { let h0 = deAhora(); const d0 = o.jornada ? o.jornada() : {}, revisar = porRevisar(uid, o, d0);   // mientras el capital inicial no sea fijo, la primera semana se pide otra vez: la copia del teléfono pudo quedar cortada. La parte nativa no admite más de 8
+async function _leer(uid, o) { let h0 = deAhora(); const d0 = o.jornada ? o.jornada() : {}, revisar = porRevisar(uid, o, d0), duda = !o.disco && tocaRevisar(uid, o) ? guarda.que : '';   // mientras el capital inicial no sea fijo, la primera semana se pide otra vez: la copia del teléfono pudo quedar cortada. La parte nativa no admite más de 8
   const ya = o.mirar && !o.forzar && adelanto && adelanto.uid === uid ? await adelanto.p : null; if (ya) { adelanto = null; if (ya.r.semanas && !ya.r.error && reloj() - ya.at < 5000) h0 = ya.h0; }   // la que se pidió al abrir la página: no se pregunta dos veces. Pasados 5 s ya no vale
-  const r = ya && ya.r.semanas && !ya.r.error && reloj() - ya.at < 5000 ? ya.r : await pide('sincronizar', { uid, primera: J().semana(DESDE), ...(o.disco ? { disco: true } : { ...(revisar.length ? { revisar } : {}), ...(o.forzar ? { forzar: true } : {}), ...(o.mirar ? mirada(ult && ult.uid === uid ? ult.i.ultima : o.ultima, o.entera || guarda.uid === uid && guarda.revisar.length > 0) : {}) }) }, o.disco ? ESPERA : LARGA), llego = ya && ya.r === r ? ya.at : reloj(), datos = o.jornada ? o.jornada() : {}, de = { ...(r.espera > 0 ? { espera: r.espera, listo: llego + r.espera } : {}), bien: cuando(r, h0, llego), ...(r.igual ? { igual: true } : {}) }; if (r.nada) return { nada: true };
+  // y si esa tardó y no llegó a Bybit, ya se sabe que no hay salida: se dice, y se vuelve a probar a los 2 s
+  const vale = ya && reloj() - ya.at < 5000 && (ya.r.semanas && !ya.r.error || RAPIDA && ya.r.error === 'SIN_RED' && ya.at - ya.de > 8000), r = vale ? ya.r : await pide('sincronizar', { uid, primera: J().semana(DESDE), ...(o.disco ? { disco: true } : { ...(revisar.length ? { revisar } : {}), ...repasar(d0), ...(o.forzar ? { forzar: true } : {}), ...(o.mirar ? mirada(ult && ult.uid === uid ? ult.i.ultima : o.ultima, o.entera || !RAPIDA && dudosa(uid)) : {}) }) }, o.disco ? ESPERA : LARGA), llego = ya && ya.r === r ? ya.at : reloj(), datos = o.jornada ? o.jornada() : {}, de = { ...(r.espera > 0 ? { espera: r.espera, listo: llego + r.espera } : {}), bien: cuando(r, h0, llego), ...(r.igual ? { igual: true } : {}) }; if (r.nada) return { nada: true }; if (!o.disco) anota(ya && ya.r === r ? ya.duda : duda, r);
   if (!r.error && ult && ult.uid === uid && datos.desde && ult.desde === datos.desde && ult.i.ultima === r.ultima) { if (r.igual) { ult.i.posiciones = (r.ahora || {}).posiciones || ult.i.posiciones; ult.i.ordenes = (r.ahora || {}).ordenes || ult.i.ordenes; ult.i.visto = Date.now(); } return { informe: ult.i, ...de }; }
   if (!r.error) { const i = await arma(uid, r, datos); if (!i.error && !o.otra && corta(datos.ini, i)) { const q = await _leer(uid, { ...o, otra: true, forzar: true, revisar: [datos.ini.sem, ...(o.revisar || [])] }); if (q.informe && !q.error) return q; } if (i.error) return i; ult = datos.desde && !corta(datos.ini, i) ? { uid, desde: datos.desde, i } : null; if (r.igual) i.visto = Date.now(); return { informe: i, ...de }; }
-  const i = r.antes && Array.isArray(r.antes.semanas) ? await arma(uid, { ...r.antes, paginas: null }, datos) : null; return { ...r, antes: undefined, ...(i && !i.error ? { informe: i } : {}) }; }
+  const i = r.antes && Array.isArray(r.antes.semanas) ? await arma(uid, { ...r.antes, paginas: null }, datos) : null; return { ...r, ...(de.listo ? { listo: de.listo } : {}), antes: undefined, ...(i && !i.error ? { informe: i } : {}) }; }
 
-/* Pedir solo lo nuevo. Pasado un cuarto de hora se lee entero, aunque el atajo diga que no hay nada: el saldo y los precios de las abiertas también cambian */
-const mirada = (ultima, entera) => ({ mirar: true, ...(entera || !(Date.now() - (ultima || 0) < CALMA) ? { entera: true } : {}) });
+/* Pedir solo lo nuevo. Que pasado un cuarto de hora no valga el «no hay nada nuevo» lo lleva la parte nativa, con la hora de Bybit */
+const mirada = (ultima, entera) => ({ mirar: true, ...(entera || !RAPIDA && !(Date.now() - (ultima || 0) < CALMA) ? { entera: true } : {}) });
 /* Nada más abrir la página, sin esperar a Firebase, y al volver a ella, sin esperar a que la nube diga cómo está el registro: la parte nativa empieza a leer con lo de la última vez. Lo que traiga queda en el teléfono y la lectura de verdad lo encuentra hecho */
 let adelanto = null;
-async function adelanta(uid, o = {}) { if (!hay() || !puso(uid) || document.hidden || descansa() > 0) return; const e = await estado(uid); if (e.conectado === true && !e.otraCuenta && e.ultima > 0 && !FIN.test(e.error || '')) { const h0 = deAhora(); adelanto = { uid, fin: false, p: pide('sincronizar', { uid, ...(q => q.length ? { primera: J().semana(DESDE), revisar: q } : {})(porRevisar(uid, o, o.jornada ? o.jornada() : {})), ...mirada(e.ultima, o.entera || guarda.uid === uid && guarda.revisar.length > 0) }, LARGA).then(r => { if (adelanto && adelanto.uid === uid) adelanto.fin = true; return { r, h0, at: reloj() }; }) }; } }
+async function adelanta(uid, o = {}) { if (!hay() || !puso(uid) || document.hidden || descansa() > 0) return; const e = await estado(uid); if (e.conectado === true && !e.otraCuenta && e.ultima > 0 && !FIN.test(e.error || '')) { const h0 = deAhora(), d0 = o.jornada ? o.jornada() : {}, duda = tocaRevisar(uid, o) ? guarda.que : '', de = reloj(); adelanto = { uid, fin: false, abierto: false, at: de, p: pide('sincronizar', { uid, ...(q => q.length ? { primera: J().semana(DESDE), revisar: q } : {})(porRevisar(uid, o, d0)), ...repasar(d0), ...mirada(e.ultima, o.entera || !RAPIDA && dudosa(uid)) }, LARGA).then(r => { if (adelanto && adelanto.uid === uid) adelanto.fin = true; return { r, h0, duda, de, at: reloj() }; }) }; } }
 /* al llegar de otra página de la app con todo recién leído, la primera mirada espera su turno (en-vivo.js) */
 const descansa = () => raiz.EnVivo && raiz.EnVivo.descansa ? raiz.EnVivo.descansa() : 0;
 const adelantada = () => !!adelanto && adelanto.fin;
+/* ¿Está, o llega en seguida, la lectura que se pidió al abrir? Ya no dura medio minuto: se la espera, y así lo que dejó la tarea de fondo no se guarda en la nube aparte, que son tres viajes más.
+   6 s, y 12 si ya trajo lo abierto: entonces la red va, aunque despacio. Si falla o tarda más, false: primero lo del teléfono, como siempre */
+const pronto = async uid => { const a = adelanto; if (!RAPIDA || !a || a.uid !== uid) return adelantada(); const hasta = ms => Promise.race([a.p, new Promise(r => setTimeout(() => r(null), Math.max(0, a.at + ms - reloj())))]), q = await hasta(6000) || (a.abierto ? await hasta(12000) : null); return !!q && !!q.r.semanas && !q.r.error; };
 /* Solo lo que está abierto, para Sesión y Calculadora: sin nube, sin motor y sin guardar nada. Con la clave puesta lee siempre: el error de estado() es el de la última lectura, y solo se va con otra buena. → null: aquí no hay clave que valga · {error} · {inf: para EnVivo.mirada, y lo que pide la vigía} */
-async function vistazo(uid) { const e = await estado(uid); if (e.otraCuenta || !e.conectado) return e.error && !e.otraCuenta ? { error: e.error } : null; const h0 = deAhora(), r = await pide('sincronizar', { uid, mirar: true, ligera: true }, LARGA), llego = reloj(), a = r.ahora || {}; if (r.nada) return null; if (r.error) return r;
-  return { inf: { cuenta: r.cuenta, posiciones: a.posiciones || [], ordenes: a.ordenes || [], comision: {}, lec: { ops: [] }, hechos: [] }, bien: cuando(r, h0, llego), ...(r.espera > 0 ? { espera: r.espera, listo: llego + r.espera } : {}), ultima: r.ultima, abiertas: (a.posiciones || []).some(x => Number(x.size) > 0), falta: '', nuevas: 0, nube: false, cerradas: r.cerradas || [] }; }
+async function vistazo(uid) { const e = await estado(uid); if (e.otraCuenta || !e.conectado) return e.error && !e.otraCuenta ? { error: e.error } : null; const h0 = deAhora(), r = await pide('sincronizar', { uid, mirar: true, ligera: true }, LARGA), llego = reloj(), a = r.ahora || {}; if (r.nada) return null; anota('', r); if (r.error) return r;
+  return { inf: { ultima: r.ultima, cuenta: r.cuenta, posiciones: a.posiciones || [], ordenes: a.ordenes || [], comision: {}, lec: { ops: [] }, hechos: [] }, bien: cuando(r, h0, llego), ...(r.espera > 0 ? { espera: r.espera, listo: llego + r.espera } : {}), ultima: r.ultima, abiertas: (a.posiciones || []).some(x => Number(x.size) > 0), falta: '', nuevas: 0, nube: false, cerradas: r.cerradas || [] }; }
 /* los cierres que la página ya ha enseñado: la parte nativa quita su aviso y no los repite */
 const dichos = (uid, cierres) => pide('dichos', { uid, cierres });
 /* ¿A esta lectura le falta algo que acaba de pasar? El saldo o las posiciones ya cambiaron y sus filas todavía no salen. '' = no; si no, una firma, para saber si sigue faltando lo mismo */
@@ -210,13 +228,15 @@ function falta(inf) { if (!inf) return ''; const l = [], hay = new Map(), cerca 
 const ABIERTA = 15000, TRANQUILO = 60000, TRAS = [5100, 5100, 8000, 15000, 30000, 60000, 120000, 120000, ...Array(12).fill(300000)], OTRA = [2000, 4000, 8000, 15000, 30000, 60000];
 const FIN = /^(CLAVE_|SECRETO_|PUEDE_|PERMISOS_|SIN_PERMISO|IP$|OTRA_CUENTA|NO_CONECTADO)/, PAUSA = /^(LIMITE|REGION)$/;   // lo que tiene que arreglar él no se repite solo; la pausa se respeta entera
 const hacer = ms => { const m = Math.floor(ms / 60000); return m < 1 ? 'hace un momento' : m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.floor(m / 60)} h` : `hace ${Math.floor(m / 1440)} d`; }, faltan = ms => ms < 60000 ? Math.max(1, Math.ceil(ms / 1000)) + ' s' : Math.ceil(ms / 60000) + ' min';
-function dice({ busca, visto, mal, hasta, falta }, ahora = Date.now()) { if (busca) return ['Buscando operaciones nuevas…', 'busca']; const e = mal && mal.error, de = visto ? ` Datos de ${hacer(ahora - visto)}.` : '';
-  if (!mal) return falta ? ['Bybit aún no da el último cambio. Sigo mirando', 'busca'] : visto ? [`Bybit, ${hacer(ahora - visto)}`, 'bien'] : ['Bybit, sin mirar todavía', ''];
+function dice({ busca, visto, mal, hasta, falta, calla }, ahora = Date.now()) { if (busca) return ['Buscando operaciones nuevas…', 'busca']; const e = mal && mal.error, de = visto ? ` Datos de ${hacer(ahora - visto)}.` : '';
+  if (!mal) return falta ? ['Bybit aún no da el último cambio. Sigo mirando', 'busca'] : calla ? ['Bybit no lo ha dado todo. Sigo mirando', 'busca'] : visto ? [`Bybit, ${hacer(ahora - visto)}`, 'bien'] : ['Bybit, sin mirar todavía', ''];
   if (e === 'SIN_RED') return [`Sin conexión.${de || ' Sigo probando'}`, 'mal']; if (e === 'NUBE') return ['Tu nube no contesta. Sigo probando', 'mal'];
   if (PAUSA.test(e)) return [`${e === 'LIMITE' ? 'Bybit pide una pausa' : 'Bybit no atiende desde esta red'}. Miro en ${faltan(Math.max(1000, hasta - ahora))}`, 'mal'];
   if (e === 'CLAVE_CADUCADA') return ['Tu clave de Bybit caducó. No entra nada nuevo', 'mal']; if (/^(CLAVE_|SECRETO_)/.test(e)) return ['Bybit no acepta tu clave. No entra nada nuevo', 'mal']; if (FIN.test(e)) return ['La clave de Bybit necesita un arreglo', 'mal'];
   return [`Bybit no contesta bien.${de || ' Sigo probando'}`, 'mal']; }
-function vigia(o) { let t = 0, curso = null, desde = 0, otra = false, mano = false, fallos = 0, firma = '', veces = 0, toca = 0, intento = 0, quieto = false; const nacio = reloj(), E = { busca: true, visto: 0, mal: null, hasta: 0, falta: false };
+/* La app no llegó a preguntar o cortó ella la pregunta: hay otra lectura en marcha, muchas veces de la página que se acaba de dejar. No es que Bybit falle: se sigue buscando y se repite enseguida */
+const SUYO = r => r.error === 'OCUPADO' || r.error === 'PARADA' && !r.codigo, CORTES = 20;
+function vigia(o) { let cortes = 0, t = 0, curso = null, desde = 0, otra = false, mano = false, fallos = 0, firma = '', veces = 0, toca = 0, intento = 0, quieto = false; const nacio = reloj(), E = { busca: true, visto: 0, mal: null, hasta: 0, falta: false };
   const boton = () => document.getElementById(o.linea), pinta = () => { const b = boton(); if (!b) return; const ver = !quieto && !!o.hay(); b.classList.toggle('hidden', !ver); if (!ver) return; const [x, c] = dice(E), s = b.querySelector('span'); if (s.textContent !== x) s.textContent = x; if (b.dataset.e !== c) b.dataset.e = c; };
   const pon = ms => { clearTimeout(t); if (ms !== null && !document.hidden && !quieto) t = setTimeout(() => ahora(), ms); };
   /* op: {abre} al abrir · {vuelve} al volver a la app o a la red · {mano} la tocó · nada: le toca */
@@ -228,16 +248,17 @@ function vigia(o) { let t = 0, curso = null, desde = 0, otra = false, mano = fal
     clearTimeout(t); pinta(); intento = Date.now(); const suya = mano, entera = toca > 0 && Date.now() >= toca;
     curso = (async () => { try { return navigator.onLine === false && !suya ? { error: 'SIN_RED' } : await o.mira({ mirar: true, ...(entera ? { entera } : {}), ...(suya ? { forzar: true } : {}) }); } catch (e) { console.warn('bybit', e); return { error: 'SERVIDOR' }; } })(); const r = await curso; curso = null; supo(r); }
   /* lo que se supo, por aquí o por la hoja de Bybit: se enseña, y se decide cuándo se mira otra vez */
-  function supo(r) { const suya = mano, mas = otra; mano = otra = false; E.busca = false; if (!r || r.nada) { E.busca = !r && mas; pinta(); return pon(r ? TRANQUILO : mas ? 0 : null); }
+  function supo(r) { const app = !!(r && r.error && SUYO(r)); if (app && cortes++ < CORTES) { E.busca = !E.visto || mano || otra; pinta(); return pon(1500); } if (!app) cortes = 0;
+    const suya = mano, mas = otra; mano = otra = false; E.busca = false; if (!r || r.nada) { E.busca = !r && mas; pinta(); return pon(r ? TRANQUILO : mas ? 0 : null); }
     const bien = r.bien, at = Date.now(); let sig; if (r.error) { E.mal = r; if (!r.espera) fallos++; E.hasta = at + (r.espera || 600000); sig = FIN.test(r.error) ? (r.espera > 0 ? r.espera + 50 : null) : PAUSA.test(r.error) ? (r.espera || 600000) + 1000 : Math.max(OTRA[Math.min(Math.max(fallos, 1), OTRA.length) - 1], (r.espera || 0) + 50); }
-    else { if (bien >= 0 || !E.visto) E.visto = at - (bien >= 0 ? reloj() - bien : at - (r.ultima || at)); E.mal = r.nube ? { error: 'NUBE' } : null; if (r.nube) fallos++; else fallos = 0; const f = r.falta || ''; if (f !== firma) { firma = f; veces = 0; toca = 0; } if (!f) toca = 0; else if (at >= toca) toca = veces < TRAS.length ? at + TRAS[veces++] : 0; E.falta = !!f && veces <= 8;
-      sig = r.nube ? OTRA[Math.min(fallos, OTRA.length) - 1] : r.abiertas ? ABIERTA : TRANQUILO; if (toca) sig = Math.min(sig, Math.max(0, toca - at)); if (r.espera > 0 && (r.pronto || bien < desde)) { sig = Math.min(sig, Math.max(0, r.listo - reloj()) + 50); } if (mas) sig = Math.min(sig, 5050); }
+    else { if (bien >= 0 || !E.visto) E.visto = at - (bien >= 0 ? reloj() - bien : at - (r.ultima || at)); E.mal = r.nube ? { error: 'NUBE' } : null; if (r.nube) fallos++; else fallos = 0; const f = r.falta || ''; if (f !== firma) { firma = f; veces = 0; toca = 0; } if (!f) toca = 0; else if (at >= toca) toca = veces < TRAS.length ? at + TRAS[veces++] : 0; const ya = porPedir(guarda.uid); E.falta = !!f && veces <= 8 || ya; E.calla = calla;
+      sig = r.nube ? OTRA[Math.min(fallos, OTRA.length) - 1] : r.abiertas ? ABIERTA : TRANQUILO; if (toca) sig = Math.min(sig, Math.max(0, toca - at)); if (ya) sig = Math.min(sig, 5100); if (r.espera > 0 && (r.pronto || bien < desde)) { sig = Math.min(sig, Math.max(0, r.listo - reloj()) + 50); } if (mas) sig = Math.min(sig, 5050); }
     pinta(); pon(sig);
     if (suya && o.avisa) { const x = r.error ? PAUSA.test(r.error) && r.espera ? `${r.error === 'LIMITE' ? 'Bybit pide una pausa' : 'Bybit no atiende desde esta red'}. Se puede mirar otra vez en ${faltan(r.espera)}.` : dice(E)[0] + '.' + (r.espera > 0 ? ` Puedes probar otra vez en ${faltan(r.espera)}.` : '') : r.espera > 0 && !r.nuevas ? `Acabo de mirar. Se puede otra vez en ${faltan(r.espera)}.` : r.nube ? dice(E)[0] + '.' : r.nuevas ? '' : firma ? 'Bybit todavía no da el último cambio. Sigo mirando.' : 'Sin operaciones nuevas.'; if (x) o.avisa(x.replace('..', '.')); } }
   document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(t); else ahora({ vuelve: true }); }); raiz.addEventListener('online', () => ahora({ vuelve: true })); raiz.addEventListener('pageshow', e => { if (e.persisted) ahora({ vuelve: true }); });
   document.addEventListener('click', e => { if (o.linea && e.target.closest && e.target.closest('#' + o.linea)) ahora({ mano: true }); }); setInterval(() => { if (!document.hidden) pinta(); }, 15000); pinta();
   /* visto: al llegar de otra página de la app, cuándo se miró allí. Hasta la primera lectura se dice eso, y no «Buscando…» */
-  return { ahora, supo, pinta, hereda: visto => { if (visto > 0) { E.visto = visto; E.busca = false; pinta(); } }, calla: si => { quieto = si; if (si) clearTimeout(t); pinta(); }, olvida: () => { clearTimeout(t); Object.assign(E, { busca: true, visto: 0, mal: null, falta: false }); fallos = veces = toca = 0; firma = ''; otra = mano = false; pinta(); }, estado: () => ({ ...E, firma, veces }) }; }
+  return { ahora, supo, pinta, hereda: visto => { if (visto > 0) { E.visto = visto; E.busca = false; pinta(); } }, calla: si => { quieto = si; if (si) clearTimeout(t); pinta(); }, olvida: () => { clearTimeout(t); Object.assign(E, { busca: true, visto: 0, mal: null, falta: false, calla: false }); fallos = veces = toca = 0; firma = ''; otra = mano = false; pinta(); }, estado: () => ({ ...E, firma, veces }) }; }
 
 /* Al cerrar sesión. Quien nunca puso una clave no depende de la parte nativa: conteste o no, se sigue.
    → true: no había clave · 'borrada' · false: canceló · 'calla': no contesta · 'error': no se pudo borrar */
@@ -259,6 +280,6 @@ function avisoClave(con, E, ahora = Date.now()) { const mia = !!con && !con.otra
   if (mia && !con.conectado || !mia && (!E || E.quitando || E.conectado === false)) return null;
   const f = mia ? vence(con) : E.caduca > 0 ? E.caduca : 0, aprox = mia && !(con.caduca > 0); if (e === 'CLAVE_CADUCADA' || f > 0 && f <= ahora) return { b: aprox && e !== 'CLAVE_CADUCADA' ? 'Tu clave de Bybit puede haber caducado.' : 'Tu clave de Bybit caducó.', t: 'Renuévala y se lee todo lo que falta.' + ya, mal: true };
   const d = f ? quedan(f, ahora) : 99; return d > 7 ? null : { b: `Tu clave de Bybit caduca ${d < 1 ? 'hoy' : d === 1 ? 'mañana' : `en ${d} días`}${aprox ? ', más o menos' : ''}.`, t: 'Renuévala y todo sigue igual.' + ya }; }
-const P = { V, marca, conMod, deNube, probarNube, guardar, _empieza: empieza, poner, decide, quitar, soltar, leerNube, abiertas, DESDE, hay, estado, conectar, desconectar, leer, alCambiar, alSalir, puso, olvidar, zona, vistas, ajustes, avisoClave, vence, quedan, vigia, adelanta, adelantada, vistazo, dichos, falta, dice, faltan, conPlazo: plazo, _pide: pide };
+const P = { V, marca, conMod, deNube, probarNube, guardar, _empieza: empieza, poner, decide, quitar, soltar, leerNube, abiertas, DESDE, hay, estado, conectar, desconectar, leer, alCambiar, alSalir, puso, olvidar, zona, vistas, ajustes, avisoClave, vence, quedan, vigia, adelanta, adelantada, pronto, leyendo, vistazo, dichos, falta, dice, suyo: SUYO, faltan, conPlazo: plazo, _pide: pide };
 raiz.BybitSync=P;if(typeof module!=='undefined'&&module.exports)module.exports=P;
 })(typeof window!=='undefined'?window:globalThis);

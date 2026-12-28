@@ -11,7 +11,7 @@ import {
   onSnapshot,
   runTransaction
 } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
-import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, setPersistence, browserLocalPersistence  } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+import { initializeAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, browserLocalPersistence, indexedDBLocalPersistence, browserPopupRedirectResolver } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
 
 // CONFIG: reemplaza si necesitas valores distintos (copiado desde Firebase Console)
 const firebaseConfig = {
@@ -25,11 +25,12 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
-const auth = getAuth(app);
-
-// Persistencia local: mantener la sesión iniciada entre recargas/cierre del navegador
-setPersistence(auth, browserLocalPersistence).catch((err) => {
-  console.warn('No se pudo aplicar persistencia local de Auth:', err);
+// La sesión se guarda en localStorage, y ahí se queda. Con getAuth() y setPersistence() después, cada vez que se abría una página el SDK la
+// pasaba a IndexedDB y la devolvía: durante ese rato (medio segundo en un teléfono) no constaba quién era. indexedDB va detrás solo para
+// recuperar una sesión que se quedó allí a medio camino. auth.js, en la portada, hace lo mismo
+const auth = initializeAuth(app, {
+  persistence: [browserLocalPersistence, indexedDBLocalPersistence],
+  ...(window.AndroidAuth ? {} : { popupRedirectResolver: browserPopupRedirectResolver })     // en la app se entra con la ventana de Android. Con esto, el SDK espera a la de Google antes de decir quién es
 });
 
 // Intentar persistencia offline (IndexedDB)
