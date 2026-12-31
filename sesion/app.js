@@ -641,10 +641,11 @@ function escapeHtml(str) {
 // `lunch` = receso/lunch lull aproximado: hora local del mercado en que los traders
 // institucionales suelen ir a comer y el volumen baja notablemente. No siempre es un
 // cierre oficial (excepto Tokyo Stock Exchange que sí cierra; aquí la sesión Forex
-// continúa pero el volumen cae).
+// continúa pero el volumen cae). Sídney no tiene: su bolsa no para a mediodía y a esa
+// hora no baja el movimiento (coincide con la mañana de Tokio).
 const forexMarkets = [
     { id: 'sydney', name: 'Sydney', tz: 'Australia/Sydney',  open: 7, close: 16, icon: 'ph-globe-hemisphere-east',  openDays: [1, 2, 3, 4, 5],
-      windows: [{ kind: 'calm', startH: 12, startM: 0, endH: 13, endM: 0, labelKey: 'forex.lunch' }] },
+      windows: [] },
     { id: 'tokyo',  name: 'Tokyo',  tz: 'Asia/Tokyo',        open: 9, close: 18, icon: 'ph-currency-jpy',       openDays: [1, 2, 3, 4, 5],
       windows: [{ kind: 'calm', startH: 11, startM: 30, endH: 12, endM: 30, labelKey: 'forex.lunch' }] },
     { id: 'london', name: 'London', tz: 'Europe/London',     open: 8, close: 17, icon: 'ph-currency-gbp',  openDays: [1, 2, 3, 4, 5],
@@ -1571,7 +1572,7 @@ const __sesionesAbiertas = new Set();
 let __sesionesListas = false;
 
 function buildCardHTML(mkt) {
-    const id = escapeHtml(mkt.id), abierta = __sesionesAbiertas.has(mkt.id);
+    const id = escapeHtml(mkt.id), abierta = __sesionesAbiertas.has(mkt.id), almuerzo = mkt.windows.some(w => w.kind === 'calm');
     return `
         <li class="card" data-mkt-id="${id}">
             <button type="button" class="sr x" aria-expanded="${abierta}" aria-controls="ses-${id}">
@@ -1580,11 +1581,11 @@ function buildCardHTML(mkt) {
                 <span class="cd" data-field="countdown"><span data-field="countdown-text"></span></span>
                 ${Suite.ic('dn', 'cv')}
                 <span class="hr" data-field="status-badge"><span data-field="status-text"></span><span data-field="holiday-badge"></span></span>
-                <span class="prog" data-field="progress"><i data-field="progress-fill"></i><u data-field="lunch-zone"></u></span>
+                <span class="prog" data-field="progress"><i data-field="progress-fill"></i>${almuerzo ? '<u data-field="lunch-zone"></u>' : ''}</span>
             </button>
             <dl class="kv sr-d ${abierta ? '' : 'hidden'}" id="ses-${id}">
                 <div><dt>${escapeHtml(t('forex.local_time'))}</dt><dd data-field="mkt-time"></dd></div>
-                <div data-field="lunch-row"><dt>${escapeHtml(t('forex.lunch'))}</dt><dd data-field="lunch-time"></dd></div>
+                ${almuerzo ? `<div data-field="lunch-row"><dt>${escapeHtml(t('forex.lunch'))}</dt><dd data-field="lunch-time"></dd></div>` : ''}
                 <div><dt data-field="elapsed-label"></dt><dd data-field="progress-pct"></dd></div>
             </dl>
         </li>`;
@@ -1618,14 +1619,17 @@ function updateCard(card, mkt, data, now) {
     poner(campo(card, 'countdown-text'), conCuenta(on ? 'countdown.closes_in' : 'countdown.opens_in', on ? j.b : j.a));
     campo(card, 'countdown').classList.toggle('now', data.status === 'soon');
 
-    const largo = j.b - j.a, fill = campo(card, 'progress-fill'), zona = campo(card, 'lunch-zone');
+    const largo = j.b - j.a, fill = campo(card, 'progress-fill');
     campo(card, 'progress').classList.toggle('hidden', !on);
     fill.style.width = `${data.progress}%`;
-    zona.style.left = `${(j.almuerzo[0] - j.a) / largo * 100}%`;
-    zona.style.width = `${(j.almuerzo[1] - j.almuerzo[0]) / largo * 100}%`;
+    if (j.almuerzo) { // Sídney no tiene
+        const zona = campo(card, 'lunch-zone');
+        zona.style.left = `${(j.almuerzo[0] - j.a) / largo * 100}%`;
+        zona.style.width = `${(j.almuerzo[1] - j.almuerzo[0]) / largo * 100}%`;
+        setText(card, 'lunch-time', rango(...j.almuerzo));
+    }
 
     setText(card, 'mkt-time', hora(now, mkt.tz));
-    setText(card, 'lunch-time', rango(...j.almuerzo));
     setText(card, 'elapsed-label', t(on ? 'elapsed' : 'forex.day'));
     setText(card, 'progress-pct', on ? `${Math.round(data.progress)}%` : fechaCorta(j.a));
 }
@@ -3531,7 +3535,7 @@ function jornadasDe(mkt, desde, hasta) {
         out.push({
             a, b, feriado: h, dia: d,
             cerrado: !!(h && (bolsa ? h.stocksClose : h.forexClose)), cierreAnticipado: !!pronto,
-            almuerzo: [instanteEn(d, calma.startH, calma.startM, mkt.tz), Math.min(b, instanteEn(d, calma.endH, calma.endM, mkt.tz))]
+            almuerzo: calma ? [instanteEn(d, calma.startH, calma.startM, mkt.tz), Math.min(b, instanteEn(d, calma.endH, calma.endM, mkt.tz))] : null
         });
     }
     return out;
